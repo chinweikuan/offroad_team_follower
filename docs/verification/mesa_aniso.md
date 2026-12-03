@@ -25,7 +25,9 @@ Rerun with the fixed script:
 conclusion stands for `ogre2`; the `ogre` result below is from the first run only.
 
 If the old bug were still present at the old rate (4 stalls in 45 minutes), a 40-minute
-run would miss it with a probability of about 3 % (Poisson, exp(−40 / 11.25)).
+run would miss it with a probability of about 3 % (Poisson, exp(−40 / 11.25)). This
+assumes the same trigger rate; the scene differs from the old one (a rig driving in
+circles instead of a walking robot), so 3 % is an estimate, not a bound.
 
 The text below is the original note. Its command line is for the first version of the
 script, whose second argument was wall minutes and which had no `--subscribe`.
