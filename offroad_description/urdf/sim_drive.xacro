@@ -1,0 +1,104 @@
+<?xml version="1.0"?>
+<!-- Simulation stand-in for walking: two hidden drive wheels, two frictionless casters and
+     Gazebo's DiffDrive system. Ported from ros2_offroad_follower (planar_sim_drive.xacro);
+     heights now come from base_height, so the wheels touch the ground at base_footprint. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="go2_sim_drive">
+
+    <xacro:property name="drive_z" value="${drive_radius - base_height}"/>
+
+    <xacro:macro name="drive_wheel" params="side y">
+      <link name="drive_wheel_${side}">
+        <visual>
+          <geometry>
+            <cylinder radius="${drive_radius}" length="0.04"/>
+          </geometry>
+          <material name="go2_dark"/>
+        </visual>
+        <collision>
+          <geometry>
+            <cylinder radius="${drive_radius}" length="0.04"/>
+          </geometry>
+        </collision>
+        <inertial>
+          <mass value="0.2"/>
+          <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001"/>
+        </inertial>
+      </link>
+      <!-- rpy -pi/2 points the joint z axis along +y, so a positive wheel speed drives
+           +x. Left is +y (REP 103). -->
+      <joint name="drive_wheel_${side}_joint" type="continuous">
+        <origin xyz="0 ${y} ${drive_z}" rpy="${-pi/2} 0 0"/>
+        <parent link="base_link"/>
+        <child link="drive_wheel_${side}"/>
+        <axis xyz="0 0 1"/>
+      </joint>
+      <gazebo reference="drive_wheel_${side}">
+        <mu1>1.5</mu1>
+        <mu2>1.5</mu2>
+      </gazebo>
+    </xacro:macro>
+
+    <xacro:drive_wheel side="left" y="${drive_track / 2}"/>
+    <xacro:drive_wheel side="right" y="${-drive_track / 2}"/>
+
+    <!-- Two inline drive wheels alone let the body pitch over, so frictionless casters
+         sit in front and behind. They are wheel-sized so they ride over bumps instead of
+         catching on them. -->
+    <xacro:macro name="caster" params="name x">
+      <link name="${name}">
+        <collision>
+          <geometry>
+            <sphere radius="${drive_radius}"/>
+          </geometry>
+        </collision>
+        <inertial>
+          <mass value="0.05"/>
+          <inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/>
+        </inertial>
+      </link>
+      <joint name="${name}_joint" type="fixed">
+        <origin xyz="${x} 0 ${drive_z}" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="${name}"/>
+      </joint>
+      <gazebo reference="${name}">
+        <mu1>0.0</mu1>
+        <mu2>0.0</mu2>
+      </gazebo>
+    </xacro:macro>
+
+    <xacro:caster name="caster_front" x="${caster_x}"/>
+    <xacro:caster name="caster_rear" x="${-caster_x}"/>
+
+    <!-- DiffDrive publishes odom -> base_footprint. With base_footprint on the ground,
+         its planar pose (z = 0) matches the robot's real height above the ground. -->
+    <gazebo>
+      <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+        <left_joint>drive_wheel_left_joint</left_joint>
+        <right_joint>drive_wheel_right_joint</right_joint>
+        <wheel_separation>${drive_track}</wheel_separation>
+        <wheel_radius>${drive_radius}</wheel_radius>
+        <topic>/cmd_vel</topic>
+        <odom_topic>/odom</odom_topic>
+        <tf_topic>/tf</tf_topic>
+        <frame_id>odom</frame_id>
+        <child_frame_id>base_footprint</child_frame_id>
+        <odom_publish_frequency>30</odom_publish_frequency>
+        <max_linear_velocity>1.0</max_linear_velocity>
+        <min_linear_velocity>-0.5</min_linear_velocity>
+        <max_angular_velocity>1.5</max_angular_velocity>
+        <min_angular_velocity>-1.5</min_angular_velocity>
+      </plugin>
+      <!-- Publishes the wheel joint states, so robot_state_publisher can place the
+           wheel links in TF. -->
+      <plugin filename="gz-sim-joint-state-publisher-system"
+              name="gz::sim::systems::JointStatePublisher">
+        <topic>/joint_states</topic>
+      </plugin>
+    </gazebo>
+
+  </xacro:macro>
+
+</robot>

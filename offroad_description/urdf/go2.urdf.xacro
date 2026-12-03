@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!-- The robot as it would be on hardware: movable legs, no simulator plugins. -->
+<robot name="go2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="materials.xacro"/>
+  <xacro:include filename="go2_constants.xacro"/>
+  <xacro:include filename="go2_leg.xacro"/>
+  <xacro:include filename="sensors.xacro"/>
+  <xacro:include filename="go2_robot.xacro"/>
+
+  <xacro:go2_robot/>
+
+</robot>

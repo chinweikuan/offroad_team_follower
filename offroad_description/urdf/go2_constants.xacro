@@ -1,0 +1,65 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Approximate Unitree Go2 proportions for simulation and visualization. -->
+  <xacro:property name="trunk_length" value="0.366"/>
+  <xacro:property name="trunk_width" value="0.094"/>
+  <xacro:property name="trunk_height" value="0.114"/>
+
+  <!-- Height of base_link (trunk center) above the ground when standing. base_footprint
+       sits on the ground below base_link (REP 120), so everything measured from the
+       ground, such as the terrain map's height limits, starts at z = 0 in odom. -->
+  <xacro:property name="base_height" value="0.45"/>
+
+  <xacro:property name="hip_x" value="0.1934"/>
+  <xacro:property name="hip_y" value="0.0465"/>
+  <xacro:property name="hip_z" value="0.0"/>
+
+  <xacro:property name="thigh_length" value="0.213"/>
+  <xacro:property name="calf_length" value="0.213"/>
+  <xacro:property name="foot_radius" value="0.022"/>
+
+  <!-- Default standing pose (rad) -->
+  <xacro:property name="default_hip" value="0.0"/>
+  <xacro:property name="default_thigh" value="0.67"/>
+  <xacro:property name="default_calf" value="-1.30"/>
+  <!-- revolute for the real robot; go2_sim.urdf.xacro sets fixed so the passive legs
+       (62% of the mass) cannot swing and roll the planar-drive sim over. Fixed legs
+       bake the default stance into the joint origin since nothing publishes their state. -->
+  <xacro:property name="leg_joint_type" value="revolute"/>
+  <!-- go2_sim.urdf.xacro drops leg collisions: with rigid legs the feet sit ahead of
+       the casters and only 9 cm up, so they snagged terrain bumps and flipped the robot. -->
+  <xacro:property name="leg_collision" value="true"/>
+  <xacro:property name="leg_fixed_thigh" value="${default_thigh if leg_joint_type == 'fixed' else 0.0}" lazy_eval="true"/>
+  <xacro:property name="leg_fixed_calf" value="${default_calf if leg_joint_type == 'fixed' else 0.0}" lazy_eval="true"/>
+
+  <!-- Hidden drive wheels and casters of the simulation stand-in (sim_drive.xacro).
+       Their bottoms touch the ground: joint z = drive_radius - base_height. -->
+  <xacro:property name="drive_radius" value="0.1"/>
+  <xacro:property name="drive_track" value="0.44"/>
+  <xacro:property name="caster_x" value="0.22"/>
+
+  <!-- Sensor mount offsets on the trunk. The sensor set is ported unchanged from
+       ros2_offroad_follower; the observation ADR (phase 0.7) decides the final one. -->
+  <xacro:property name="lidar_x" value="0.0"/>
+  <xacro:property name="lidar_y" value="0.0"/>
+  <xacro:property name="lidar_z" value="0.08"/>
+
+  <xacro:property name="camera_x" value="0.17"/>
+  <xacro:property name="camera_y" value="0.0"/>
+  <xacro:property name="camera_z" value="0.05"/>
+  <!-- Pitch about y (positive = nose down). The old project tilted the camera up to keep
+       a person's head in view at 1.3-1.7 m; team following keeps 10-20 m from the
+       leader, so revisit this with the observation ADR. -->
+  <xacro:property name="camera_pitch" value="-0.2"/>
+
+  <!-- Downward depth camera for the terrain map. -->
+  <xacro:property name="terrain_camera_x" value="0.18"/>
+  <xacro:property name="terrain_camera_z" value="0.05"/>
+  <xacro:property name="terrain_camera_pitch" value="0.6"/>
+
+  <xacro:property name="imu_x" value="0.0"/>
+  <xacro:property name="imu_y" value="0.0"/>
+  <xacro:property name="imu_z" value="0.0"/>
+
+</robot>

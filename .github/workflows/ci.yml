@@ -43,9 +43,11 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Launch tests start Gazebo, so this needs the same settings as the smoke test.
       - name: colcon build and test
         run: |
-          docker run --rm -v "$PWD":/root/ws/src/offroad_team_follower \
+          docker run --rm --shm-size 1g -e LIBGL_ALWAYS_SOFTWARE=1 \
+            -v "$PWD":/root/ws/src/offroad_team_follower \
             offroad_team_follower:dev bash -c '
               source /opt/ros/jazzy/setup.bash && cd /root/ws &&
               colcon build && colcon test && colcon test-result --verbose'

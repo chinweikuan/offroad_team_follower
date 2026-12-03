@@ -1,0 +1,133 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="go2_leg" params="prefix mirror_x mirror_y">
+
+    <link name="${prefix}_hip">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <cylinder radius="0.035" length="0.04"/>
+        </geometry>
+        <material name="go2_dark"/>
+      </visual>
+      <xacro:if value="${leg_collision}">
+        <collision>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry>
+            <cylinder radius="0.035" length="0.04"/>
+          </geometry>
+        </collision>
+      </xacro:if>
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="0.8"/>
+        <inertia ixx="0.001" ixy="0.0" ixz="0.0" iyy="0.001" iyz="0.0" izz="0.001"/>
+      </inertial>
+    </link>
+
+    <joint name="${prefix}_hip_joint" type="${leg_joint_type}">
+      <origin xyz="${mirror_x * hip_x} ${mirror_y * hip_y} ${hip_z}" rpy="0 0 0"/>
+      <parent link="base_link"/>
+      <child link="${prefix}_hip"/>
+      <axis xyz="1 0 0"/>
+      <limit lower="-1.047" upper="1.047" effort="23.7" velocity="30.1"/>
+      <dynamics damping="0.1" friction="0.05"/>
+    </joint>
+
+    <link name="${prefix}_thigh">
+      <visual>
+        <origin xyz="0 0 ${-thigh_length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="0.035 0.025 ${thigh_length}"/>
+        </geometry>
+        <material name="go2_gray"/>
+      </visual>
+      <xacro:if value="${leg_collision}">
+        <collision>
+          <origin xyz="0 0 ${-thigh_length / 2.0}" rpy="0 0 0"/>
+          <geometry>
+            <box size="0.035 0.025 ${thigh_length}"/>
+          </geometry>
+        </collision>
+      </xacro:if>
+      <inertial>
+        <origin xyz="0 0 ${-thigh_length / 2.0}" rpy="0 0 0"/>
+        <mass value="1.2"/>
+        <inertia ixx="0.01" ixy="0.0" ixz="0.0" iyy="0.01" iyz="0.0" izz="0.001"/>
+      </inertial>
+    </link>
+
+    <joint name="${prefix}_thigh_joint" type="${leg_joint_type}">
+      <origin xyz="0 ${mirror_y * 0.08} 0" rpy="0 ${leg_fixed_thigh} 0"/>
+      <parent link="${prefix}_hip"/>
+      <child link="${prefix}_thigh"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-1.57" upper="3.49" effort="23.7" velocity="30.1"/>
+      <dynamics damping="0.1" friction="0.05"/>
+    </joint>
+
+    <link name="${prefix}_calf">
+      <visual>
+        <origin xyz="0 0 ${-calf_length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="0.025 0.020 ${calf_length}"/>
+        </geometry>
+        <material name="go2_gray"/>
+      </visual>
+      <xacro:if value="${leg_collision}">
+        <collision>
+          <origin xyz="0 0 ${-calf_length / 2.0}" rpy="0 0 0"/>
+          <geometry>
+            <box size="0.025 0.020 ${calf_length}"/>
+          </geometry>
+        </collision>
+      </xacro:if>
+      <inertial>
+        <origin xyz="0 0 ${-calf_length / 2.0}" rpy="0 0 0"/>
+        <mass value="0.6"/>
+        <inertia ixx="0.005" ixy="0.0" ixz="0.0" iyy="0.005" iyz="0.0" izz="0.001"/>
+      </inertial>
+    </link>
+
+    <joint name="${prefix}_calf_joint" type="${leg_joint_type}">
+      <origin xyz="0 0 ${-thigh_length}" rpy="0 ${leg_fixed_calf} 0"/>
+      <parent link="${prefix}_thigh"/>
+      <child link="${prefix}_calf"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-2.72" upper="-0.84" effort="35.55" velocity="20.07"/>
+      <dynamics damping="0.1" friction="0.05"/>
+    </joint>
+
+    <link name="${prefix}_foot">
+      <visual>
+        <origin xyz="0 0 ${-foot_radius}" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${foot_radius}"/>
+        </geometry>
+        <material name="go2_orange"/>
+      </visual>
+      <xacro:if value="${leg_collision}">
+        <collision>
+          <origin xyz="0 0 ${-foot_radius}" rpy="0 0 0"/>
+          <geometry>
+            <sphere radius="${foot_radius}"/>
+          </geometry>
+        </collision>
+      </xacro:if>
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="0.05"/>
+        <inertia ixx="0.0001" ixy="0.0" ixz="0.0" iyy="0.0001" iyz="0.0" izz="0.0001"/>
+      </inertial>
+    </link>
+
+    <joint name="${prefix}_foot_joint" type="fixed">
+      <origin xyz="0 0 ${-calf_length}" rpy="0 0 0"/>
+      <parent link="${prefix}_calf"/>
+      <child link="${prefix}_foot"/>
+    </joint>
+
+  </xacro:macro>
+
+</robot>
