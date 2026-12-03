@@ -16,6 +16,13 @@ docker compose down         # stop and remove the container
 The repository is mounted at `/root/ws/src/offroad_team_follower`. Run `colcon build` from
 `/root/ws`; the build output stays inside the container.
 
+## PyTorch
+
+PyTorch (CPU) lives in a virtual environment at `/opt/ml`, so it does not change the
+system Python that ROS uses. Run policy code with `/opt/ml/bin/python`; the environment
+also sees `rclpy` and the other ROS packages. Training happens on the macOS host; see
+docs/verification/ml_toolchain.md.
+
 ## Rendering
 
 There is no GPU passthrough on macOS, so Mesa renders on the CPU (llvmpipe). Camera sensors

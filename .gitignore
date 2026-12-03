@@ -1,2 +1,8 @@
 # macOS Finder metadata
 .DS_Store
+
+# Weights and check files written by tools/ml_smoke
+tools/ml_smoke/out/
+
+# Python bytecode
+__pycache__/

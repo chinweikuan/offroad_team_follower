@@ -1,0 +1,13 @@
+# Training environment on the macOS host (Apple Silicon, MPS).
+# Python and torch match the container (docker/Dockerfile) so saved models load on both.
+#   conda env create -f tools/ml_smoke/environment.yml
+#   conda activate offroad_ml
+name: offroad_ml
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - torch==2.14.1
+      - numpy
