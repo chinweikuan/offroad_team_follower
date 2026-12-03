@@ -29,9 +29,10 @@ worlds are not committed for the same reason.
 
 ## How speed is measured
 
-Speed is sim seconds per wall second, taken from the `sim_time` and `real_time` fields of
-`/world/<name>/stats` at the start and end of a window. Runs use `<real_time_factor>0`
-(no upper limit), so the number shows the headroom above real time.
+Speed is sim seconds per wall-clock second, taken from the `sim_time` and `real_time`
+fields of `/world/<name>/stats` at the start and end of a window: 120 s for the
+configuration comparisons, and the whole run for the 40-minute run. Runs use
+`<real_time_factor>0` (no upper limit), so the number shows the headroom above real time.
 
 Two things made earlier readings wrong:
 
