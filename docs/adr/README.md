@@ -1,0 +1,24 @@
+# Architecture decision records
+
+An architecture decision record (ADR) records one design decision: the problem, the
+options considered, what was chosen, and what that costs. Code shows what the system
+does; an ADR keeps why.
+
+Write an ADR when a choice is hard to reverse or shapes later work, for example the
+observation and action format of the policy or a sensor specification. Verification
+documents (`docs/verification/`) answer a different question: whether something works.
+
+## How
+
+1. Copy `0000-template.md` to the next number with a short name, e.g.
+   `0002-observation-format.md`.
+2. Fill it in and open a pull request. The status is "Proposed" until it merges, then
+   "Accepted".
+3. Do not rewrite an accepted ADR when the decision changes. Write a new one, and set the
+   old one's status to "Superseded by NNNN".
+
+## Index
+
+| No. | Title | Status |
+|---|---|---|
+| 0001 | [Record design decisions as ADRs](0001-record-decisions.md) | Accepted |

@@ -1,0 +1,68 @@
+<?xml version="1.0"?>
+<!--
+  Smallest world that exercises sensor rendering: a ground plane, a box and a camera.
+  Used by scripts/smoke_test.sh in CI. The camera renders only while something
+  subscribes to /camera, so the smoke test subscribes through ros_gz_bridge.
+-->
+<sdf version="1.10">
+  <world name="sensor_smoke">
+    <!--
+      4 ms steps: with 1 ms steps and the real-time cap, Gazebo sleeps about 1 ms per step
+      to pace itself, and in Docker on macOS those sleeps overshoot; the world then runs at
+      about 0.34x real time while the CPU is mostly idle. With 4 ms steps it runs at 1.0x.
+    -->
+    <physics name="4ms" type="ignored">
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+        </collision>
+        <visual name="visual">
+          <geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry>
+        </visual>
+      </link>
+    </model>
+
+    <model name="box">
+      <static>true</static>
+      <pose>3 0 0.5 0 0 0</pose>
+      <link name="link">
+        <visual name="visual">
+          <geometry><box><size>1 1 1</size></box></geometry>
+        </visual>
+      </link>
+    </model>
+
+    <model name="camera">
+      <static>true</static>
+      <pose>0 0 1 0 0.2 0</pose>
+      <link name="link">
+        <sensor name="camera" type="camera">
+          <topic>camera</topic>
+          <update_rate>10</update_rate>
+          <camera>
+            <horizontal_fov>1.047</horizontal_fov>
+            <image><width>320</width><height>240</height></image>
+            <clip><near>0.1</near><far>50</far></clip>
+          </camera>
+        </sensor>
+      </link>
+    </model>
+  </world>
+</sdf>
