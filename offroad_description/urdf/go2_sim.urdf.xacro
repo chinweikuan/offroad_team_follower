@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!-- The robot in Gazebo: rigid legs without collisions, a wheeled stand-in for walking,
+     and Gazebo sensors. -->
+<robot name="go2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="materials.xacro"/>
+  <xacro:include filename="go2_constants.xacro"/>
+  <xacro:include filename="go2_leg.xacro"/>
+  <xacro:include filename="sensors.xacro"/>
+  <xacro:include filename="go2_robot.xacro"/>
+  <xacro:include filename="gz_sensors.xacro"/>
+  <xacro:include filename="sim_drive.xacro"/>
+
+  <xacro:property name="leg_joint_type" value="fixed"/>
+  <xacro:property name="leg_collision" value="false"/>
+  <xacro:go2_robot/>
+  <xacro:go2_sim_drive/>
+  <xacro:go2_gz_sensors/>
+
+</robot>

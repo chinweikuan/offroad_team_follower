@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="go2_robot">
+
+    <!-- Root link on the ground, below the trunk center (REP 120). It has no inertia,
+         following the Nav2 / KDL convention for a root link. -->
+    <link name="base_footprint"/>
+
+    <joint name="base_footprint_joint" type="fixed">
+      <origin xyz="0 0 ${base_height}" rpy="0 0 0"/>
+      <parent link="base_footprint"/>
+      <child link="base_link"/>
+    </joint>
+
+    <link name="base_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <box size="${trunk_length} ${trunk_width} ${trunk_height}"/>
+        </geometry>
+        <material name="go2_gray"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <box size="${trunk_length} ${trunk_width} ${trunk_height}"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="6.5"/>
+        <inertia ixx="0.05" ixy="0.0" ixz="0.0" iyy="0.08" iyz="0.0" izz="0.10"/>
+      </inertial>
+    </link>
+
+    <!-- Four legs: FL, FR, RL, RR -->
+    <xacro:go2_leg prefix="FL" mirror_x="1" mirror_y="1"/>
+    <xacro:go2_leg prefix="FR" mirror_x="1" mirror_y="-1"/>
+    <xacro:go2_leg prefix="RL" mirror_x="-1" mirror_y="1"/>
+    <xacro:go2_leg prefix="RR" mirror_x="-1" mirror_y="-1"/>
+
+    <xacro:go2_sensors/>
+
+  </xacro:macro>
+
+</robot>
