@@ -28,11 +28,13 @@
 # Rates come from the sim_time and real_time fields of the world stats message. Its
 # real_time_factor field is not used: it covers only the last physics step, so single
 # readings swing widely when sensors render.
+#
+# Exit status: 0 when the sim time was reached with no stalls, 1 otherwise.
 
 set -u
 
 if [ $# -lt 3 ]; then
-    sed -n 2,31p "$0"
+    sed -n 2,33p "$0"
     exit 2
 fi
 
@@ -133,6 +135,7 @@ prev_real=$first_real
 last_sim=$first_sim
 last_real=$first_real
 stalls=0
+reached=false
 
 while :; do
     sleep "$interval"
@@ -164,6 +167,7 @@ while :; do
     echo "$wall,${sim:-},$rate,$sensor_ok,$stall" >> "$out"
 
     if awk -v s="$last_sim" -v f="$first_sim" -v t="$target_sim" 'BEGIN { exit !(s - f >= t) }'; then
+        reached=true
         break
     fi
     if [ "$(date +%s)" -ge "$max_end" ]; then
@@ -176,3 +180,5 @@ awk -v stalls="$stalls" -v s0="$first_sim" -v s1="$last_sim" -v r0="$first_real"
     'NR > 1 { n++ }
      END { printf "samples=%d stalls=%d sim_s=%.0f wall_s=%.0f rate=%.2f\n",
            n, stalls, s1 - s0, r1 - r0, (r1 > r0) ? (s1 - s0) / (r1 - r0) : 0 }' "$out"
+
+$reached && [ "$stalls" -eq 0 ]

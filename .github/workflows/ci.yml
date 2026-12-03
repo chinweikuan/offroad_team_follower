@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push to the same branch cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+      - name: ruff
+        run: pipx run ruff==0.12.0 check .
+
+  build-and-smoke:
+    # arm64, the same architecture as the Apple Silicon development machine, so the
+    # image, Mesa and the PyTorch wheel are the ones used locally.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Layers are cached in the GitHub Actions cache, so only changed layers rebuild.
+      - name: Build the development image
+        uses: docker/build-push-action@v6
+        with:
+          context: docker
+          tags: offroad_team_follower:dev
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: colcon build and test
+        run: |
+          docker run --rm -v "$PWD":/root/ws/src/offroad_team_follower \
+            offroad_team_follower:dev bash -c '
+              source /opt/ros/jazzy/setup.bash && cd /root/ws &&
+              colcon build && colcon test && colcon test-result --verbose'
+
+      - name: Smoke test
+        run: |
+          docker run --rm --shm-size 1g -e LIBGL_ALWAYS_SOFTWARE=1 \
+            -v "$PWD":/root/ws/src/offroad_team_follower \
+            offroad_team_follower:dev bash -c '
+              source /opt/ros/jazzy/setup.bash &&
+              /root/ws/src/offroad_team_follower/scripts/smoke_test.sh'
