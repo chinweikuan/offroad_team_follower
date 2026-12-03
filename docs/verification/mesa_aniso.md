@@ -1,6 +1,36 @@
 # Mesa llvmpipe anisotropic-filtering hang
 
-Status: passed (2026-11-09)
+Status: passed (2026-11-09); corrected and rerun (2026-12-03)
+
+## Correction (2026-12-03)
+
+The first run below rendered far less than it claims. Gazebo renders a sensor only
+while something subscribes to it, and the first version of `scripts/soak_test.sh` only
+took one camera image every 10 s. The lidar and the downward depth camera never
+rendered, and the RGB-D camera rendered only briefly, so the code path behind the hang
+was barely exercised. Its `mean RTF` values came from the stats `real_time_factor` field,
+which covers only the last physics step (see docs/verification/large_map_rtf.md).
+
+Rerun with the fixed script:
+
+| Item | Value |
+|---|---|
+| World | 200 × 40 m tiled terrain, four people, the same sensor rig (see large_map_rtf.md) |
+| Subscriptions | `ros_gz_bridge` subscribes all four sensor topics for the whole run |
+| Engine | `ogre2` (EGL) only; this project does not use `ogre` |
+| Length | 40 simulated minutes; the hang depends on rendered frames, which follow sim time |
+| Result | 2401 sim s in 1388 wall s, 0 stalls, rate 1.72 to 1.75 per 10 sim minutes |
+
+`MESA_EXTENSION_OVERRIDE` was unset and the anisotropic extensions were exposed. The
+conclusion stands for `ogre2`; the `ogre` result below is from the first run only.
+
+If the old bug were still present at the old rate (4 stalls in 45 minutes), a 40-minute
+run would miss it with a probability of about 3 % (Poisson, exp(−40 / 11.25)). This
+assumes the same trigger rate; the scene differs from the old one (a rig driving in
+circles instead of a walking robot), so 3 % is an estimate, not a bound.
+
+The text below is the original note. Its command line is for the first version of the
+script, whose second argument was wall minutes and which had no `--subscribe`.
 
 ## Background
 
