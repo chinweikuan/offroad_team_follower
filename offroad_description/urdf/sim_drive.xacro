@@ -1,15 +1,21 @@
 <?xml version="1.0"?>
-<!-- Simulation stand-in for walking: two hidden drive wheels, two frictionless casters and
-     Gazebo's DiffDrive system. Ported from ros2_offroad_follower (planar_sim_drive.xacro);
-     heights now come from base_height, so the wheels touch the ground at base_footprint. -->
+<!-- Simulation stand-in for walking: four driven wheels, one at each corner, steered by
+     turning the left and right pairs at different speeds (skid steering).
+
+     The earlier stand-in (ported from ros2_offroad_follower) had two drive wheels at the
+     sides and two frictionless balls front and rear. The balls sat on the line through
+     the center of mass and carried most of the weight, so the wheels had almost no grip:
+     with no command the robot slid down 10 degree slopes. Four wheels put the weight on
+     wheels that have friction, and four corner contacts are closer to a quadruped's
+     stance. Turning makes the wheels skid sideways, so odometry overestimates rotation. -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <xacro:macro name="go2_sim_drive">
 
     <xacro:property name="drive_z" value="${drive_radius - base_height}"/>
 
-    <xacro:macro name="drive_wheel" params="side y">
-      <link name="drive_wheel_${side}">
+    <xacro:macro name="drive_wheel" params="name x y">
+      <link name="drive_wheel_${name}">
         <visual>
           <geometry>
             <cylinder radius="${drive_radius}" length="0.04"/>
@@ -28,56 +34,32 @@
       </link>
       <!-- rpy -pi/2 points the joint z axis along +y, so a positive wheel speed drives
            +x. Left is +y (REP 103). -->
-      <joint name="drive_wheel_${side}_joint" type="continuous">
-        <origin xyz="0 ${y} ${drive_z}" rpy="${-pi/2} 0 0"/>
+      <joint name="drive_wheel_${name}_joint" type="continuous">
+        <origin xyz="${x} ${y} ${drive_z}" rpy="${-pi/2} 0 0"/>
         <parent link="base_link"/>
-        <child link="drive_wheel_${side}"/>
+        <child link="drive_wheel_${name}"/>
         <axis xyz="0 0 1"/>
       </joint>
-      <gazebo reference="drive_wheel_${side}">
+      <gazebo reference="drive_wheel_${name}">
         <mu1>1.5</mu1>
         <mu2>1.5</mu2>
       </gazebo>
     </xacro:macro>
 
-    <xacro:drive_wheel side="left" y="${drive_track / 2}"/>
-    <xacro:drive_wheel side="right" y="${-drive_track / 2}"/>
+    <xacro:drive_wheel name="front_left" x="${drive_wheelbase / 2}" y="${drive_track / 2}"/>
+    <xacro:drive_wheel name="rear_left" x="${-drive_wheelbase / 2}" y="${drive_track / 2}"/>
+    <xacro:drive_wheel name="front_right" x="${drive_wheelbase / 2}" y="${-drive_track / 2}"/>
+    <xacro:drive_wheel name="rear_right" x="${-drive_wheelbase / 2}" y="${-drive_track / 2}"/>
 
-    <!-- Two inline drive wheels alone let the body pitch over, so frictionless casters
-         sit in front and behind. They are wheel-sized so they ride over bumps instead of
-         catching on them. -->
-    <xacro:macro name="caster" params="name x">
-      <link name="${name}">
-        <collision>
-          <geometry>
-            <sphere radius="${drive_radius}"/>
-          </geometry>
-        </collision>
-        <inertial>
-          <mass value="0.05"/>
-          <inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/>
-        </inertial>
-      </link>
-      <joint name="${name}_joint" type="fixed">
-        <origin xyz="${x} 0 ${drive_z}" rpy="0 0 0"/>
-        <parent link="base_link"/>
-        <child link="${name}"/>
-      </joint>
-      <gazebo reference="${name}">
-        <mu1>0.0</mu1>
-        <mu2>0.0</mu2>
-      </gazebo>
-    </xacro:macro>
-
-    <xacro:caster name="caster_front" x="${caster_x}"/>
-    <xacro:caster name="caster_rear" x="${-caster_x}"/>
-
-    <!-- DiffDrive publishes odom -> base_footprint. With base_footprint on the ground,
-         its planar pose (z = 0) matches the robot's real height above the ground. -->
+    <!-- DiffDrive drives both wheels on a side at the same speed and publishes
+         odom -> base_footprint. With base_footprint on the ground, its planar pose
+         (z = 0) matches the robot's real height above the ground. -->
     <gazebo>
       <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
-        <left_joint>drive_wheel_left_joint</left_joint>
-        <right_joint>drive_wheel_right_joint</right_joint>
+        <left_joint>drive_wheel_front_left_joint</left_joint>
+        <left_joint>drive_wheel_rear_left_joint</left_joint>
+        <right_joint>drive_wheel_front_right_joint</right_joint>
+        <right_joint>drive_wheel_rear_right_joint</right_joint>
         <wheel_separation>${drive_track}</wheel_separation>
         <wheel_radius>${drive_radius}</wheel_radius>
         <topic>/cmd_vel</topic>

@@ -77,29 +77,33 @@ def test_base_link_is_above_base_footprint(robot, request):
     assert position == pytest.approx([0.0, 0.0, 0.45])
 
 
-def test_drive_wheels_and_casters_touch_the_ground(sim):
-    """The lowest point of every contact (cylinder wheel or sphere caster) is at z = 0."""
+def test_four_drive_wheels_at_the_corners_touch_the_ground(sim):
+    """One wheel at each corner, and the lowest point of every wheel is at z = 0."""
     poses = link_poses(sim)
-    contacts = 0
+    corners = set()
     for link in sim.iter('link'):
-        if not link.get('name').startswith(('drive_wheel_', 'caster_')):
+        if not link.get('name').startswith('drive_wheel_'):
             continue
-        geometry = link.find('collision/geometry')
+        cylinder = link.find('collision/geometry/cylinder')
+        assert cylinder is not None, link.get('name')
         rotation, position = poses[link.get('name')]
-        if geometry.find('sphere') is not None:
-            bottom = position[2] - float(geometry.find('sphere').get('radius'))
-        elif geometry.find('cylinder') is not None:
-            radius = float(geometry.find('cylinder').get('radius'))
-            length = float(geometry.find('cylinder').get('length'))
-            axis = rotation[:, 2]
-            # Lowest point of a cylinder: its rim, plus the cap if the axis is tilted.
-            bottom = (position[2] - radius * math.sqrt(max(0.0, 1 - axis[2] ** 2))
-                      - length / 2 * abs(axis[2]))
-        else:
-            pytest.fail(f'unexpected contact geometry in {link.get("name")}')
-        contacts += 1
+        radius, length = float(cylinder.get('radius')), float(cylinder.get('length'))
+        axis = rotation[:, 2]
+        # Lowest point of a cylinder: its rim, plus the cap if the axis is tilted.
+        bottom = (position[2] - radius * math.sqrt(max(0.0, 1 - axis[2] ** 2))
+                  - length / 2 * abs(axis[2]))
         assert bottom == pytest.approx(0.0, abs=1e-6), link.get('name')
-    assert contacts == 4
+        corners.add((bool(position[0] > 0), bool(position[1] > 0)))
+    assert corners == {(True, True), (True, False), (False, True), (False, False)}
+
+
+def test_only_wheels_can_touch_flat_ground(sim):
+    """Every other collision is clearly above the ground, so the wheels carry the weight."""
+    poses = link_poses(sim)
+    for link in sim.iter('link'):
+        if link.find('collision') is None or link.get('name').startswith('drive_wheel_'):
+            continue
+        assert poses[link.get('name')][1][2] > 0.3, link.get('name')
 
 
 def test_sensor_frames_exist(sim):

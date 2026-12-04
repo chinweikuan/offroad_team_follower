@@ -26,6 +26,8 @@
   <test_depend>sensor_msgs_py</test_depend>
   <test_depend>tf2_ros</test_depend>
   <test_depend>python3-numpy</test_depend>
+  <test_depend>gz_transport_vendor</test_depend>
+  <test_depend>gz_msgs_vendor</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

@@ -27,17 +27,17 @@
        (62% of the mass) cannot swing and roll the planar-drive sim over. Fixed legs
        bake the default stance into the joint origin since nothing publishes their state. -->
   <xacro:property name="leg_joint_type" value="revolute"/>
-  <!-- go2_sim.urdf.xacro drops leg collisions: with rigid legs the feet sit ahead of
-       the casters and only 9 cm up, so they snagged terrain bumps and flipped the robot. -->
+  <!-- go2_sim.urdf.xacro drops leg collisions: with rigid legs the feet hang only about
+       9 cm above the ground, so they snagged terrain bumps and flipped the robot. -->
   <xacro:property name="leg_collision" value="true"/>
   <xacro:property name="leg_fixed_thigh" value="${default_thigh if leg_joint_type == 'fixed' else 0.0}" lazy_eval="true"/>
   <xacro:property name="leg_fixed_calf" value="${default_calf if leg_joint_type == 'fixed' else 0.0}" lazy_eval="true"/>
 
-  <!-- Hidden drive wheels and casters of the simulation stand-in (sim_drive.xacro).
-       Their bottoms touch the ground: joint z = drive_radius - base_height. -->
+  <!-- Four hidden drive wheels of the simulation stand-in (sim_drive.xacro), one at each
+       corner. Their bottoms touch the ground: joint z = drive_radius - base_height. -->
   <xacro:property name="drive_radius" value="0.1"/>
-  <xacro:property name="drive_track" value="0.44"/>
-  <xacro:property name="caster_x" value="0.22"/>
+  <xacro:property name="drive_track" value="0.44"/>      <!-- left to right -->
+  <xacro:property name="drive_wheelbase" value="0.44"/>  <!-- front to rear -->
 
   <!-- Sensor mount offsets on the trunk. The sensor set is ported unchanged from
        ros2_offroad_follower; the observation ADR (phase 0.7) decides the final one. -->
