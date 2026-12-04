@@ -1,0 +1,5 @@
+# Host-only tools for extract_strip.py; not needed to build or run the simulation.
+numpy==2.3.5
+tifffile==2025.10.4
+imagecodecs==2026.11.11
+pyproj==3.8.0

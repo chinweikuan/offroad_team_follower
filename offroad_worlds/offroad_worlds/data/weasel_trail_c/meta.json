@@ -1,0 +1,29 @@
+{
+  "length_x": 200.0,
+  "length_y": 40.0,
+  "cell": 1.0,
+  "frame": "x along the trail section, y to the left, z up; origin on the trail",
+  "origin_utm": {
+    "epsg": 26919,
+    "easting": 281843.73,
+    "northing": 4870651.12
+  },
+  "x_axis_heading_deg_from_east": -59.302,
+  "elevation_at_origin_m": 613.154,
+  "dem": {
+    "file": "USGS_1M_19_x28y488_NY_NH_Gaps_D24.tif",
+    "source": "USGS 3DEP 1 m DEM",
+    "license": "public domain"
+  },
+  "trail": {
+    "source": "OpenStreetMap",
+    "way": 195664133,
+    "name": "Weasel Trail",
+    "section_m": [
+      3875.0,
+      4072.0
+    ],
+    "license": "ODbL 1.0, (c) OpenStreetMap contributors"
+  },
+  "extracted": "2026-12-04"
+}
