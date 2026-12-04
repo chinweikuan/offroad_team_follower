@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from offroad_worlds.stl import write_stl
-from offroad_worlds.terrain import Terrain, TerrainSpec
 from offroad_worlds.tiling import split_into_tiles
 
 WORLD_TEMPLATE = """<?xml version="1.0"?>
@@ -61,17 +60,19 @@ class WorldFiles:
     visuals: int
 
 
-def write_world(spec: TerrainSpec, out_dir: Path, tile_size: float | None = 10.0,
+def write_world(terrain, out_dir: Path, tile_size: float | None = 10.0,
                 real_time_factor: float = 1.0) -> WorldFiles:
-    """Generate the terrain for `spec` and write world.sdf and its meshes to out_dir.
+    """Write world.sdf and the meshes of `terrain` to out_dir.
 
-    tile_size: side of a visual tile in meters, a multiple of spec.cell. None writes a
+    terrain: a Terrain (synthetic) or DemTerrain (real), anything with vertices(), cell
+        and description.
+    tile_size: side of a visual tile in meters, a multiple of terrain.cell. None writes a
         single visual mesh, the same as the collision mesh.
     real_time_factor: 1.0 caps the simulation at real time; 0 runs as fast as it can.
     """
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    vertices = Terrain(spec).vertices()
+    vertices = terrain.vertices()
 
     collision = out_dir / 'collision.stl'
     collision_triangles = write_stl(vertices, collision)
@@ -80,7 +81,7 @@ def write_world(spec: TerrainSpec, out_dir: Path, tile_size: float | None = 10.0
         tiles = [(collision, 'visual')]
         visual_triangles = collision_triangles
     else:
-        cells = tile_size / spec.cell
+        cells = tile_size / terrain.cell
         if not cells.is_integer():
             raise ValueError('tile_size must be a multiple of cell')
         (out_dir / 'tiles').mkdir(exist_ok=True)
@@ -93,7 +94,7 @@ def write_world(spec: TerrainSpec, out_dir: Path, tile_size: float | None = 10.0
 
     sdf = out_dir / 'world.sdf'
     sdf.write_text(WORLD_TEMPLATE.format(
-        description=f'seed {spec.seed}, cell {spec.cell} m, tile {tile_size} m',
+        description=f'{terrain.description}, tile {tile_size} m',
         real_time_factor=real_time_factor,
         collision=collision,
         visuals='\n'.join(VISUAL_TEMPLATE.format(name=n, uri=p) for p, n in tiles),

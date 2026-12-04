@@ -13,6 +13,9 @@
   <exec_depend>offroad_description</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
+  <test_depend>launch_testing</test_depend>
+  <test_depend>gz_transport_vendor</test_depend>
+  <test_depend>gz_msgs_vendor</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

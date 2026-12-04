@@ -5,6 +5,10 @@ Start the world first, then:
 
 The model's origin is base_footprint, which is on the ground, so z is the ground height
 at (x, y) plus a small margin.
+
+On a slope, set roll and pitch (radians) so the robot starts parallel to the ground with
+all four wheels down. Dropped level onto a slope, it lands on one wheel first and can
+tip over (ADR 0005). offroad_worlds computes this pose from the terrain.
 """
 
 from launch import LaunchDescription
@@ -16,7 +20,7 @@ from launch_ros.substitutions import FindPackageShare
 
 def generate_launch_description():
     share = FindPackageShare('offroad_description')
-    pose = ['x', 'y', 'z', 'yaw']
+    pose = ['x', 'y', 'z', 'roll', 'pitch', 'yaw']
 
     return LaunchDescription([
         *[DeclareLaunchArgument(name, default_value='0.0') for name in pose],
@@ -31,7 +35,8 @@ def generate_launch_description():
             arguments=[
                 '-topic', 'robot_description', '-name', 'go2',
                 '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y'),
-                '-z', LaunchConfiguration('z'), '-Y', LaunchConfiguration('yaw'),
+                '-z', LaunchConfiguration('z'), '-R', LaunchConfiguration('roll'),
+                '-P', LaunchConfiguration('pitch'), '-Y', LaunchConfiguration('yaw'),
             ],
         ),
         Node(

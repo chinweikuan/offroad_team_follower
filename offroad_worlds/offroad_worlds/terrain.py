@@ -1,4 +1,4 @@
-"""Terrain height as a continuous function of (x, y).
+"""Synthetic terrain: height as a continuous function of (x, y).
 
 The height is a sum of cosine waves with random directions, wavelengths and phases,
 drawn from a seed. Because it is a function and not a grid, the same seed gives the same
@@ -8,6 +8,9 @@ makes mesh resolutions comparable.
 The wavelengths follow a Gaussian spectrum, so features narrower than about
 `feature_length` are rare. With the defaults the terrain has smooth hills and hollows
 a few meters across, like the synthetic map of phase 0.3.
+
+The default world uses real terrain instead (dem.py, ADR 0004). The synthetic terrain
+remains for tests and for experiments that need many different maps.
 """
 
 from dataclasses import dataclass
@@ -34,6 +37,19 @@ class TerrainSpec:
         return int(ny) + 1, int(nx) + 1
 
 
+def grid_vertices(height, length_x: float, length_y: float, cell: float) -> np.ndarray:
+    """Sample height(x, y) on the mesh grid centered on the origin.
+
+    Returns shape (rows, columns, 3). Row 0 is at +y, column 0 at -x, matching an image
+    of the map seen from above.
+    """
+    rows, cols = TerrainSpec(length_x=length_x, length_y=length_y, cell=cell).grid_shape()
+    xs = np.linspace(-length_x / 2, length_x / 2, cols)
+    ys = np.linspace(length_y / 2, -length_y / 2, rows)
+    gx, gy = np.meshgrid(xs, ys)
+    return np.stack([gx, gy, height(gx, gy)], axis=-1).astype(np.float32)
+
+
 class Terrain:
     def __init__(self, spec: TerrainSpec):
         self.spec = spec
@@ -48,6 +64,14 @@ class Terrain:
         self._offset = 0.0
         self._offset = float(self.height(np.array(0.0), np.array(0.0)))  # z(0, 0) = 0
 
+    @property
+    def cell(self) -> float:
+        return self.spec.cell
+
+    @property
+    def description(self) -> str:
+        return f'synthetic, seed {self.spec.seed}, cell {self.spec.cell} m'
+
     def height(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         """Height at (x, y), in meters. The spawn point (0, 0) is at height 0."""
         x = np.asarray(x, dtype=np.float64)
@@ -61,10 +85,5 @@ class Terrain:
         return (z * self._amplitude - self._offset).reshape(x.shape)
 
     def vertices(self) -> np.ndarray:
-        """Mesh vertices, shape (rows, columns, 3). Row 0 is at +y, column 0 at -x,
-        matching an image of the map seen from above."""
-        rows, cols = self.spec.grid_shape()
-        xs = np.linspace(-self.spec.length_x / 2, self.spec.length_x / 2, cols)
-        ys = np.linspace(self.spec.length_y / 2, -self.spec.length_y / 2, rows)
-        gx, gy = np.meshgrid(xs, ys)
-        return np.stack([gx, gy, self.height(gx, gy)], axis=-1).astype(np.float32)
+        """Mesh vertices, shape (rows, columns, 3); see grid_vertices()."""
+        return grid_vertices(self.height, self.spec.length_x, self.spec.length_y, self.spec.cell)
