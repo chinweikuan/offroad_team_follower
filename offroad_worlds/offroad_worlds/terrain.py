@@ -19,7 +19,7 @@ import numpy as np
 class TerrainSpec:
     length_x: float = 200.0       # m, along the trail
     length_y: float = 40.0        # m, across the trail
-    cell: float = 0.3125          # m, mesh grid spacing (to be decided in ADR 0002)
+    cell: float = 0.3125          # m, mesh grid spacing (see ADR 0002)
     feature_length: float = 8.0   # m, typical width of hills and hollows
     height_std: float = 0.6       # m, standard deviation of the height
     waves: int = 256
