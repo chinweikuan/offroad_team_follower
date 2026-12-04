@@ -22,3 +22,4 @@ documents (`docs/verification/`) answer a different question: whether something 
 | No. | Title | Status |
 |---|---|---|
 | 0001 | [Record design decisions as ADRs](0001-record-decisions.md) | Accepted |
+| 0002 | [Terrain mesh spacing](0002-terrain-mesh-spacing.md) | Accepted |

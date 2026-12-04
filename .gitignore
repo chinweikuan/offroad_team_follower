@@ -6,3 +6,6 @@ tools/ml_smoke/out/
 
 # Python bytecode
 __pycache__/
+
+# VS Code workspace settings
+.vscode/
