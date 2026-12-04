@@ -36,5 +36,18 @@ def split_into_tiles(vertices: np.ndarray, cells: int) -> list[Tile]:
     - Tiles are returned row by row: (0, 0), (0, 1), ..., (1, 0), ...
     - cells < 1 raises ValueError.
     """
-    # TODO(CWK): implement.
-    raise NotImplementedError('split_into_tiles: implement it so test/test_tiling.py passes')
+    if cells < 1:
+        raise ValueError(f'cells must be at least 1, got {cells}')
+
+    rows, cols, _ = vertices.shape
+    tiles = []
+    tile_row = 0
+    tile_col = 0
+    for row_0 in range(0, rows - 1, cells):
+        for col_0 in range(0, cols - 1, cells):
+            tile_vertices = vertices[row_0:row_0 + cells + 1, col_0:col_0 + cells + 1].copy()
+            tiles.append(Tile(row=tile_row, col=tile_col, vertices=tile_vertices))
+            tile_col += 1
+        tile_row += 1
+        tile_col = 0
+    return tiles
