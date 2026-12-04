@@ -99,6 +99,14 @@
         <topic>/imu/data</topic>
         <gz_frame_id>imu_link</gz_frame_id>
         <update_rate>100</update_rate>
+        <!-- Report orientation against the world (east, north, up), so roll and pitch
+             follow gravity as on a real IMU. By default Gazebo reports it against the
+             pose at spawn, and the robot now spawns tilted on slopes (ADR 0005). -->
+        <imu>
+          <orientation_reference_frame>
+            <localization>ENU</localization>
+          </orientation_reference_frame>
+        </imu>
         <always_on>true</always_on>
         <visualize>false</visualize>
       </sensor>
