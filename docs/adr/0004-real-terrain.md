@@ -60,11 +60,7 @@ approximate. If that matters later, the line can be corrected against the lidar.
   experiments that need many maps.
 - About 4 % of strip C is steeper than 30 degrees, where the stand-in starts to slide
   (ADR 0003). Go2 is rated for 40 degrees.
-- The robot has to start parallel to the ground. Dropped level onto the 13.6 degree slope
-  at the spawn point, it landed on one wheel, kept rotating after the others touched down
-  and tipped over within 2 s. Raising it so that no wheel started inside the ground
-  (0.1 and 4.9 cm clearance) did not help, so the cause was the uneven landing, not the
-  wheel that started 1 mm inside the ground. Started flat on the ground, it stays put.
-  `spawn_pose.py` computes this pose, and `test_world_launch.py` checks it.
+- The spawn point lies on a 13.6 degree slope, where the robot tipped over when dropped
+  level. It now starts flat on the ground (ADR 0005).
 - For unseen-terrain tests (scenario S8), other strips along the same or other trails can
   be extracted the same way.

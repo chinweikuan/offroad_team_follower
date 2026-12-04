@@ -1,7 +1,7 @@
 """Spawn pose that puts the robot flat on the terrain, with all wheels down.
 
 Dropped level onto a slope, the robot lands on one wheel first, keeps rotating after
-the others touch down and can tip over (ADR 0004). This pose starts it parallel to the
+the others touch down and can tip over (ADR 0005). This pose starts it parallel to the
 ground instead: a plane fitted to the ground under the wheel contacts sets roll and
 pitch, and z puts the lowest contact a small margin above the ground.
 """

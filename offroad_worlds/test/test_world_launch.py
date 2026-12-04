@@ -1,7 +1,7 @@
 """Start the default world (real terrain) with the robot and check it stays upright.
 
 Dropped level onto the 13.6 degree slope at the spawn point, the robot tipped over
-within 2 s (ADR 0004). world.launch.py now starts it flat on the ground.
+within 2 s (ADR 0005). world.launch.py now starts it flat on the ground.
 """
 
 import math

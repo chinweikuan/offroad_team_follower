@@ -8,7 +8,7 @@ at (x, y) plus a small margin.
 
 On a slope, set roll and pitch (radians) so the robot starts parallel to the ground with
 all four wheels down. Dropped level onto a slope, it lands on one wheel first and can
-tip over (ADR 0004). offroad_worlds computes this pose from the terrain.
+tip over (ADR 0005). offroad_worlds computes this pose from the terrain.
 """
 
 from launch import LaunchDescription
