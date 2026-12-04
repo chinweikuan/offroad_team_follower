@@ -14,6 +14,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(test_urdf test/test_urdf.py)
   # Spawns the robot in Gazebo and checks sensors, frames and driving.
   add_launch_test(test/test_sim.launch.py TIMEOUT 300)
+  # The robot must not slide on a slope with no command.
+  add_launch_test(test/test_slope.launch.py TIMEOUT 300)
 endif()
 
 ament_package()

@@ -23,3 +23,4 @@ documents (`docs/verification/`) answer a different question: whether something 
 |---|---|---|
 | 0001 | [Record design decisions as ADRs](0001-record-decisions.md) | Accepted |
 | 0002 | [Terrain mesh spacing](0002-terrain-mesh-spacing.md) | Accepted |
+| 0003 | [Four-wheel skid steering for the simulation stand-in](0003-skid-steer-stand-in.md) | Accepted |

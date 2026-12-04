@@ -6,7 +6,7 @@ stand-in for walking plus the sensors.
 | File | Use |
 |---|---|
 | `urdf/go2.urdf.xacro` | The robot as on hardware: movable legs, no simulator parts |
-| `urdf/go2_sim.urdf.xacro` | The robot in Gazebo: rigid legs, hidden drive wheels and casters, sensors |
+| `urdf/go2_sim.urdf.xacro` | The robot in Gazebo: rigid legs, four hidden drive wheels (skid steering), sensors |
 | `launch/description.launch.py` | `robot_state_publisher` for either model (`sim:=true`) |
 | `launch/spawn.launch.py` | Spawn into a running world and bridge the topics in `config/bridge.yaml` |
 
@@ -39,7 +39,7 @@ ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.5}}"
 ## Tests
 
 - `test/test_urdf.py`: without a simulator. `base_footprint` is the only root,
-  `base_link` is 0.45 m above it, the wheels and casters touch z = 0, and every sensor
+  `base_link` is 0.45 m above it, the four wheels touch z = 0, and every sensor
   frame exists.
 - `test/test_sim.launch.py`: in Gazebo on flat ground. Every sensor publishes with its
   URDF frame, the terrain camera sees the ground at z = 0 in `base_footprint`, and the
