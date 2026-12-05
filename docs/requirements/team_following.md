@@ -34,10 +34,10 @@ The robot carries heavy loads for a group of people in natural, off-road environ
 |---|---|---|---|
 | Leader range and bearing | Beacon (assumed perfect, no dropouts) | ✅ | ✅ |
 | Which detection is the leader | Match the beacon bearing against camera detections | ✅ | ✅ |
-| Team members in view | Camera (60° field of view); individual identity not needed | ✅ | ✅ |
-| Team members out of view | Simulator ground truth | ❌ | ✅ |
+| Team members in range | Camera ahead (120° field of view, 3–20 m) and all around within 3 m (ADR 0009); who is who not needed, but each keeps one ID | ✅ | ✅ |
+| Team members out of range | Simulator ground truth | ❌ | ✅ |
 | Team members' intent (where they are heading) | Simulation script | ❌ | ✅ |
-| Terrain | Student: the robot's own terrain map. Teacher: the perfect terrain map | Partial | ✅ |
+| Terrain | Student: a coarse costmap from the robot's own terrain map (ADR 0010). Teacher: the perfect terrain map | Partial | ✅ |
 
 ## 4. Behavior Rules
 
@@ -90,6 +90,7 @@ When rules conflict, resolve them in this order:
 | Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping, the robot has stopped within 20 m of the leader | Relative | No worse than baseline |
 | Safety | Minimum distance to anyone | Robot-caused approaches only (see note 1) | Absolute | ≥ 0.5 m |
 | Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1) | Absolute | ≤ 5 s (provisional) |
+| Safety | Safety filter interventions per run | Commands the shared filter slowed or stopped (ADR 0008) | Relative | Set after first measurements |
 | Social | Passes between two team members | The robot's path crosses the line between two members less than 3 m apart | Absolute | 0 |
 | Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3; each continuous stretch over 3 s counts once | Relative | No worse than baseline |
 | Terrain | Tip-overs | Body tilt exceeds 60° | Absolute | 0 |
@@ -123,7 +124,7 @@ When rules conflict, resolve them in this order:
 - **Runs**: start with 10 runs per scenario per method and compute confidence intervals. If the intervals are too wide to separate the methods, add runs.
 - **Methods compared**:
   1. Baseline: a classical system with the same sensors as the student
-  2. Privileged teacher
+  2. Privileged teacher: the baseline's rule program with privileged inputs (ADR 0011)
   3. Policy 1: behavior cloning with DAgger
   4. Residual RL on top of Policy 1
 - **Estimated cost**: 8 scenarios × 10 runs × 4 methods = 320 runs. At about 4 minutes per run, that is about 21 hours.
@@ -140,6 +141,8 @@ The leader or team members do something that was not anticipated in training.
 - Team members follow scripts and do not react to the robot
 - No walking animation
 - The beacon is assumed perfect, with no noise and no dropouts
+- Team members are detected geometrically, without noise, and tracked perfectly
+  (ADR 0009)
 - No weather or lighting changes
 - The robot's state estimate is assumed perfect: its 3D pose comes from the simulator,
   without drift (ADR 0006). The student and the baseline use only relative measurements

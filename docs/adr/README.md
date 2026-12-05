@@ -28,3 +28,7 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0005 | [Start the robot flat on the ground](0005-spawn-flat-on-the-ground.md) | Accepted |
 | 0006 | [True pose as the state estimate](0006-state-estimate.md) | Accepted |
 | 0007 | [Traversability thresholds for the costmap](0007-traversability-thresholds.md) | Accepted |
+| 0008 | [Velocity commands through a shared safety filter](0008-action-space.md) | Accepted |
+| 0009 | [People perception: a geometric detector with a noise model](0009-people-perception.md) | Accepted |
+| 0010 | [Terrain in the observation: a coarse costmap around the robot](0010-terrain-observation.md) | Accepted |
+| 0011 | [Teacher and baseline: one rule program with different inputs](0011-teacher-and-baseline.md) | Accepted |
