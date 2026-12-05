@@ -18,15 +18,18 @@ under the robot is at z = 0.
 
 Sensor messages carry URDF frame names (`gz_frame_id`):
 
-| Topic | Frame |
-|---|---|
-| `/camera/image`, `/camera/depth_image`, `/camera/camera_info` | `camera_color_optical_frame` |
-| `/terrain_camera/points` | `terrain_camera_link` (x forward) |
-| `/lidar/scan/points` | `lidar_link` |
-| `/imu/data` | `imu_link` |
+| Topic | Frame | Sensor |
+|---|---|---|
+| `/terrain_camera/points` | `terrain_camera_link` (x forward) | Depth camera for the terrain map |
+| `/imu/data` | `imu_link` | IMU |
+| `/lidar/scan/points` | `lidar_link` | 360° lidar, only with `extra_sensors:=true` |
+| `/camera/image`, `/camera/depth_image`, `/camera/camera_info` | `camera_color_optical_frame` | RGB-D camera, only with `extra_sensors:=true` |
 
-The sensor set is ported unchanged from ros2_offroad_follower. The observation ADR
-(phase 0.7) decides the final one.
+The sensors are ported from ros2_offroad_follower. People are detected geometrically
+(ADR 0009), so by default the model renders only the terrain camera, which makes the
+simulation about 7.7 times faster (`docs/verification/large_map_rtf.md`). The lidar and
+RGB-D links and frames are always there; `extra_sensors:=true` adds their Gazebo sensors
+and bridges their topics (`config/bridge_extra.yaml`).
 
 ## Try it
 
@@ -39,8 +42,9 @@ ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.5}}"
 ## Tests
 
 - `test/test_urdf.py`: without a simulator. `base_footprint` is the only root,
-  `base_link` is 0.45 m above it, the four wheels touch z = 0, and every sensor
-  frame exists.
-- `test/test_sim.launch.py`: in Gazebo on flat ground. Every sensor publishes with its
-  URDF frame, the terrain camera sees the ground at z = 0 in `base_footprint`, and the
+  `base_link` is 0.45 m above it, the four wheels touch z = 0, the default model has
+  only the terrain camera and the IMU, and every sensor frame exists with and without
+  the extra sensors.
+- `test/test_sim.launch.py`: in Gazebo on flat ground. The default sensors publish
+  with their URDF frames and the extra ones do not publish, the terrain camera sees the ground at z = 0 in `base_footprint`, and the
   robot drives forward and stays upright.

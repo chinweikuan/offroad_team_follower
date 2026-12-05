@@ -3,6 +3,9 @@
      and Gazebo sensors. -->
 <robot name="go2" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
+  <!-- true adds the lidar and the RGB-D camera (off by default, ADR 0009). -->
+  <xacro:arg name="extra_sensors" default="false"/>
+
   <xacro:include filename="materials.xacro"/>
   <xacro:include filename="go2_constants.xacro"/>
   <xacro:include filename="go2_leg.xacro"/>
@@ -15,6 +18,6 @@
   <xacro:property name="leg_collision" value="false"/>
   <xacro:go2_robot/>
   <xacro:go2_sim_drive/>
-  <xacro:go2_gz_sensors/>
+  <xacro:go2_gz_sensors extra="$(arg extra_sensors)"/>
 
 </robot>

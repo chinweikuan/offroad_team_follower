@@ -9,9 +9,13 @@
          terrain map needed a cloud_frame_fallback parameter to work around this.
          gz_frame_id is not in the SDF schema, so loading the model prints a warning
          ("not defined in SDF"); Gazebo's sensors still read it.
-       - The world provides the Sensors and Imu systems; see test/worlds/flat.sdf. -->
-  <xacro:macro name="go2_gz_sensors">
+       - The world provides the Sensors and Imu systems; see test/worlds/flat.sdf.
+       The lidar and the RGB-D camera exist only with extra:=true. People are detected
+       geometrically instead (ADR 0009), and rendering them is most of the simulation's
+       cost. Their links stay, so the frames do not depend on the argument. -->
+  <xacro:macro name="go2_gz_sensors" params="extra:=false">
 
+    <xacro:if value="${extra}">
     <!-- 16-line GPU lidar (VLP-16 class). -->
     <gazebo reference="lidar_link">
       <sensor name="lidar" type="gpu_lidar">
@@ -44,10 +48,11 @@
       </sensor>
     </gazebo>
 
-    <!-- RGB-D camera (RealSense D435 class), 60 degree field of view. Its images use the
-         ROS optical frame (z forward). Its point cloud is not bridged: Gazebo writes
-         depth camera clouds in the x-forward sensor frame (checked for the terrain camera
-         in test_sim.launch.py), so this frame name would be wrong for it. -->
+    <!-- RGB-D camera (RealSense D435 class), 60 degree field of view, a rough version of
+         a D435's 69 degree RGB field. Its images use the ROS optical frame (z forward).
+         Its point cloud is not bridged: Gazebo writes depth camera clouds in the
+         x-forward sensor frame (checked for the terrain camera in test_sim.launch.py),
+         so this frame name would be wrong for it. -->
     <gazebo reference="camera_link">
       <sensor name="rgbd_camera" type="rgbd_camera">
         <topic>/camera</topic>
@@ -69,6 +74,7 @@
         <visualize>false</visualize>
       </sensor>
     </gazebo>
+    </xacro:if>
 
     <!-- Downward depth camera for the terrain map. Only its point cloud is used, which
          Gazebo writes in the x-forward sensor frame, so the frame is the link itself. -->
