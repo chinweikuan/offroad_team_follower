@@ -15,7 +15,9 @@ constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 }
 
 TerrainMapper::TerrainMapper(const TerrainMapperParams & params, const std::string & frame_id)
-: params_(params), map_({"elevation", "slope", "step", "drop", "scan", "seen"})
+: params_(params),
+  map_({"elevation", "slope", "step", "drop", "seen", "obstacle", "obstacle_seen", "scan_min",
+      "scan_max"})
 {
   map_.setFrameId(frame_id);
   map_.setGeometry(
@@ -33,7 +35,11 @@ void TerrainMapper::update(
   }
   // Keep cells observed by earlier scans: one scan covers the ground only sparsely.
   map_.move(grid_map::Position(robot.x(), robot.y()));
-  map_["scan"].setConstant(kNaN);
+  // Store cells in geometric order, so a cell's neighbors in the layer matrices are its
+  // neighbors on the ground (the obstacle classifier looks at windows of cells).
+  map_.convertToDefaultStartIndex();
+  map_["scan_min"].setConstant(kNaN);
+  map_["scan_max"].setConstant(kNaN);
 
   std::vector<Eigen::Vector3f> ray_ends;
   size_t finite = 0;
@@ -57,23 +63,47 @@ void TerrainMapper::update(
     if (!map_.getIndex(grid_map::Position(p.x(), p.y()), index)) {
       continue;
     }
-    // Highest point in the cell. A person or a tree therefore becomes terrain
-    // (known issue #4, handled in phase 0.6c2).
-    float & cell = map_.at("scan", index);
-    cell = std::isnan(cell) ? p.z() : std::max(cell, p.z());
+    float & low = map_.at("scan_min", index);
+    float & high = map_.at("scan_max", index);
+    low = std::isnan(low) ? p.z() : std::min(low, p.z());
+    high = std::isnan(high) ? p.z() : std::max(high, p.z());
   }
 
-  // Cells hit by this scan are overwritten; cells not seen for too long are cleared.
+  // Known issue #4: a person used to become a tall block of terrain. Cells that rise far
+  // above the local ground now go to the obstacle layer instead of the elevation.
+  const ObstacleMask obstacle =
+    classifyObstacleCells(map_["scan_min"], map_["scan_max"], params_.obstacle);
+
+  // Cells seen in this scan are overwritten; cells not seen for too long are cleared.
   const float now = static_cast<float>(time - time_origin_);
-  for (grid_map::GridMapIterator it(map_); !it.isPastEnd(); ++it) {
-    const float scan_z = map_.at("scan", *it);
-    float & seen = map_.at("seen", *it);
-    if (!std::isnan(scan_z)) {
-      map_.at("elevation", *it) = scan_z;
-      seen = now;
-    } else if (!std::isnan(seen) && now - seen > params_.max_cell_age) {
-      map_.at("elevation", *it) = kNaN;
-      seen = kNaN;
+  grid_map::Matrix & elevation = map_["elevation"];
+  grid_map::Matrix & seen = map_["seen"];
+  grid_map::Matrix & obstacle_height = map_["obstacle"];
+  grid_map::Matrix & obstacle_seen = map_["obstacle_seen"];
+  const grid_map::Matrix & scan_max = map_["scan_max"];
+  for (Eigen::Index r = 0; r < elevation.rows(); ++r) {
+    for (Eigen::Index c = 0; c < elevation.cols(); ++c) {
+      if (obstacle(r, c)) {
+        // Keep the cell's last terrain height: the ground under a person is unknown.
+        obstacle_height(r, c) = scan_max(r, c);
+        obstacle_seen(r, c) = now;
+        continue;
+      }
+      if (!std::isnan(scan_max(r, c))) {
+        elevation(r, c) = scan_max(r, c);   // highest point of a terrain cell
+        seen(r, c) = now;
+        obstacle_height(r, c) = kNaN;       // seen free again: whoever stood here left
+        obstacle_seen(r, c) = kNaN;
+        continue;
+      }
+      if (!std::isnan(seen(r, c)) && now - seen(r, c) > params_.max_cell_age) {
+        elevation(r, c) = kNaN;
+        seen(r, c) = kNaN;
+      }
+      if (!std::isnan(obstacle_seen(r, c)) && now - obstacle_seen(r, c) > params_.obstacle_max_age) {
+        obstacle_height(r, c) = kNaN;
+        obstacle_seen(r, c) = kNaN;
+      }
     }
   }
 

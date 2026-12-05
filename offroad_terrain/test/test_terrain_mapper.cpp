@@ -5,6 +5,7 @@
 #include <functional>
 #include <vector>
 
+#include "grid_map_core/iterators/GridMapIterator.hpp"
 #include "offroad_terrain/terrain_mapper.hpp"
 
 using offroad_terrain::TerrainMapper;
@@ -152,4 +153,71 @@ TEST(TerrainMapper, GentleDownhillIsNotADrop)
   for (double x = 1.0; x <= 5.0; x += 0.5) {
     EXPECT_NEAR(at(mapper, "drop", x, 0.0), 0.0, 1e-4) << "x = " << x;
   }
+}
+
+// Known issue #4: a person standing on flat ground, 2.5 m ahead. Points on a 0.25 m
+// radius column from the feet to 1.7 m.
+namespace
+{
+std::vector<Eigen::Vector3f> personAt(double px, double py)
+{
+  std::vector<Eigen::Vector3f> points;
+  for (int k = 0; k < 24; ++k) {
+    const double angle = 2.0 * kPi * k / 24.0;
+    for (double z = 0.0; z <= 1.7; z += 0.05) {
+      points.emplace_back(px + 0.25 * std::cos(angle), py + 0.25 * std::sin(angle), z);
+    }
+  }
+  return points;
+}
+}  // namespace
+
+TEST(TerrainMapperObstacles, PersonIsAnObstacleNotTerrain)
+{
+  TerrainMapper mapper(TerrainMapperParams{}, "odom");
+  std::vector<Eigen::Vector3f> points = surface([](double, double) {return 0.0;}, 0.5, 5.0);
+  const std::vector<Eigen::Vector3f> person = personAt(2.5, 0.0);
+  points.insert(points.end(), person.begin(), person.end());
+  mapper.update(points, kSensor, kRobot, 0.0);
+  // The person is in the obstacle layer ...
+  EXPECT_GT(at(mapper, "obstacle", 2.25, 0.0), 1.5);
+  EXPECT_GT(at(mapper, "obstacle", 2.75, 0.0), 1.5);
+  // ... and leaves no block in the terrain: no high elevation and no steps around it.
+  const grid_map::GridMap & map = mapper.map();
+  for (grid_map::GridMapIterator it(map); !it.isPastEnd(); ++it) {
+    grid_map::Position p;
+    map.getPosition(*it, p);
+    const float z = map.at("elevation", *it);
+    EXPECT_TRUE(std::isnan(z) || z < 0.05f) << "elevation " << z << " at " << p.transpose();
+    EXPECT_LT(map.at("step", *it), 0.05f) << "step at " << p.transpose();
+  }
+}
+
+TEST(TerrainMapperObstacles, ObstacleClearsWhenTheGroundIsSeenAgain)
+{
+  TerrainMapper mapper(TerrainMapperParams{}, "odom");
+  const std::vector<Eigen::Vector3f> ground = surface([](double, double) {return 0.0;}, 0.5, 5.0);
+  std::vector<Eigen::Vector3f> points = ground;
+  const std::vector<Eigen::Vector3f> person = personAt(2.5, 0.0);
+  points.insert(points.end(), person.begin(), person.end());
+  mapper.update(points, kSensor, kRobot, 0.0);
+  ASSERT_FALSE(std::isnan(at(mapper, "obstacle", 2.25, 0.0)));
+  mapper.update(ground, kSensor, kRobot, 0.5);   // the person walked away
+  EXPECT_TRUE(std::isnan(at(mapper, "obstacle", 2.25, 0.0)));
+  EXPECT_NEAR(at(mapper, "elevation", 2.25, 0.0), 0.0, 1e-4);
+}
+
+TEST(TerrainMapperObstacles, ObstacleIsForgottenWhenOutOfView)
+{
+  TerrainMapperParams params;
+  params.obstacle_max_age = 3.0;
+  TerrainMapper mapper(params, "odom");
+  std::vector<Eigen::Vector3f> points = surface([](double, double) {return 0.0;}, 0.5, 5.0);
+  const std::vector<Eigen::Vector3f> person = personAt(2.5, 0.0);
+  points.insert(points.end(), person.begin(), person.end());
+  mapper.update(points, kSensor, kRobot, 0.0);
+  mapper.update({}, kSensor, kRobot, 2.0);
+  EXPECT_FALSE(std::isnan(at(mapper, "obstacle", 2.25, 0.0)));
+  mapper.update({}, kSensor, kRobot, 3.5);
+  EXPECT_TRUE(std::isnan(at(mapper, "obstacle", 2.25, 0.0)));
 }

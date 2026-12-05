@@ -9,6 +9,8 @@ Robot-centric terrain map from point clouds, ported from ros2_offroad_follower.
 | `step` | Largest height difference to a neighbor within 2 cells, m; includes drops |
 | `drop` | Ground that must fall away behind an edge, inferred from rays passing over it, m |
 | `seen` | When the cell was last observed, s |
+| `obstacle` | Highest point of a cell that rises more than 0.5 m above the local ground (a person, a tree), m |
+| `obstacle_seen` | When the obstacle was last observed, s; obstacles are forgotten after 3 s |
 
 The map is 12 x 12 m around the robot and forgets cells not seen for 10 s. Points are
 kept within a height band relative to the robot (`min_relative_z`, `max_relative_z`), so
@@ -17,7 +19,8 @@ the map works at any elevation.
 | Part | Use |
 |---|---|
 | `terrain_mapper` (library) | The computation, without ROS |
-| `terrain_map_node` | Point clouds in (`/terrain_camera/points`), `/terrain/grid_map` and `/terrain/elevation_points` out |
+| `classifyObstacleCells` | Which cells of a scan are obstacles rather than terrain (known issue #4) |
+| `terrain_map_node` | Point clouds in (`/terrain_camera/points`); `/terrain/grid_map`, `/terrain/elevation_points` and `/terrain/obstacle_points` out |
 
 ```bash
 ros2 launch offroad_worlds world.launch.py
@@ -32,7 +35,11 @@ ros2 launch offroad_terrain terrain_map.launch.py
 - `test/test_terrain_accuracy.launch.py`: on the real terrain the map matches the DEM
   (median error under 5 cm, 95th percentile under 15 cm; measured 1.3 and 2.5 cm).
 
-## Not yet
+Obstacles: a cell whose highest point rises more than `obstacle_height` above the lowest
+point within `obstacle_ground_radius_cells` is an obstacle. It goes to the obstacle layer,
+not the elevation, so a person leaves no block in the terrain; it clears as soon as the
+ground there is seen free, or after `obstacle_max_age_sec` out of view.
 
-- People and other obstacles become terrain, since each cell keeps its highest point
-  (known issue #4). Phase 0.6c2 separates them into an obstacle layer.
+- `test/test_obstacle_classifier.cpp`: the classifier's requirements.
+- `test/test_person_obstacle.launch.py`: a person 3 m ahead on the real terrain is an
+  obstacle and leaves the elevation at the true ground.

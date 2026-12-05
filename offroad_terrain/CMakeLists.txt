@@ -16,7 +16,7 @@ find_package(tf2_eigen REQUIRED)
 find_package(tf2_ros REQUIRED)
 
 # The computation, without ROS, so it can be unit tested.
-add_library(terrain_mapper src/terrain_mapper.cpp)
+add_library(terrain_mapper src/terrain_mapper.cpp src/obstacle_classifier.cpp)
 target_include_directories(terrain_mapper PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
@@ -37,8 +37,12 @@ if(BUILD_TESTING)
   find_package(launch_testing_ament_cmake REQUIRED)
   ament_add_gtest(test_terrain_mapper test/test_terrain_mapper.cpp)
   target_link_libraries(test_terrain_mapper terrain_mapper)
+  ament_add_gtest(test_obstacle_classifier test/test_obstacle_classifier.cpp)
+  target_link_libraries(test_obstacle_classifier terrain_mapper)
   # On the real terrain, the map's elevation must match the DEM it was made from.
   add_launch_test(test/test_terrain_accuracy.launch.py TIMEOUT 300)
+  # A person in front of the robot is an obstacle, not terrain (known issue #4).
+  add_launch_test(test/test_person_obstacle.launch.py TIMEOUT 300)
 endif()
 
 ament_package()
