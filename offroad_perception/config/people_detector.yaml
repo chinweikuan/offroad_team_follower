@@ -1,0 +1,22 @@
+# Geometric people detector (ADR 0009). Noise is off: the main experiments use an ideal
+# detector, and the noise parameters are for the robustness experiments.
+people_detector:
+  ros__parameters:
+    use_sim_time: true
+    world_frame: odom            # the frame of /team/ground_truth and of the terrain
+    robot_frame: base_footprint
+    sensor_frame: camera_link    # the front camera; the near zone uses the same origin
+    terrain: weasel_trail_c      # the world's terrain: a DEM name, or synthetic
+    seed: 0                      # synthetic terrain only
+    rate: 10.0                   # Hz
+    near_range: 3.0              # m, all around
+    far_range: 20.0              # m, ahead
+    far_fov_deg: 120.0           # the Go2's front camera
+    person_radius: 0.25          # m
+    person_height: 1.7           # m
+    far_range_error: 0.0         # standard deviation, fraction of the range
+    far_bearing_error: 0.0       # standard deviation, rad
+    near_position_error: 0.0     # standard deviation per axis, m
+    miss_rate: 0.0               # probability of missing a visible person
+    delay_steps: 0               # results are published this many periods late
+    random_seed: -1              # -1 for a different seed each run
