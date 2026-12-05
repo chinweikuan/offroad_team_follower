@@ -7,6 +7,8 @@ find_package(geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
+  msg/MemberObservation.msg
+  msg/Observation.msg
   msg/Person.msg
   msg/PersonArray.msg
   msg/PersonDetection.msg

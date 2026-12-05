@@ -1,0 +1,33 @@
+# The student's observation (ADR 0010).
+
+# A costmap with the terrain layer only: the observation's terrain costs leave out
+# inflation, so they do not change when the baseline's Nav2 is tuned. Same geometry and
+# thresholds as offroad_costmap's costmap.yaml.
+observation_costmap:
+  observation_costmap:
+    ros__parameters:
+      global_frame: odom
+      robot_base_frame: base_footprint
+      rolling_window: true
+      width: 12
+      height: 12
+      resolution: 0.15
+      update_frequency: 10.0
+      publish_frequency: 10.0
+      always_send_full_costmap: true
+      footprint: "[[0.35, 0.26], [0.35, -0.26], [-0.35, -0.26], [-0.35, 0.26]]"
+      plugins: ["terrain_layer"]
+      terrain_layer:
+        plugin: "offroad_costmap::TerrainCostmapLayer"
+        grid_map_topic: /terrain/grid_map
+        slope_start_deg: 10.0
+        slope_lethal_deg: 25.0
+        lethal_step_m: 0.1
+
+observation_builder:
+  ros__parameters:
+    world_frame: odom
+    robot_frame: base_footprint
+    leader_id: 0
+    member_ids: [1, 2, 3]   # slot order in the observation
+    rate: 10.0              # Hz
