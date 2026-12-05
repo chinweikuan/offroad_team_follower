@@ -3,7 +3,7 @@
 Follow a beacon-carrying leader through off-road terrain while keeping clear of the other team members.
 
 - Status: Draft
-- Last updated: 2026-11-09 (UTC+8)
+- Last updated: 2026-12-05 (UTC+8)
 - Authors: CWK (requirements and design decisions), Claude (formatting and translation)
 
 ## 1. Use Case
@@ -136,11 +136,14 @@ The leader or team members do something that was not anticipated in training.
 ## 8. Out of Scope and Assumptions
 
 - A physical robot (Unitree Go2) and physical beacon hardware (UWB)
-- Quadruped locomotion: a differential-drive stand-in is used
+- Quadruped locomotion: a four-wheel skid-steer stand-in is used (ADR 0003)
 - Team members follow scripts and do not react to the robot
 - No walking animation
 - The beacon is assumed perfect, with no noise and no dropouts
 - No weather or lighting changes
+- The robot's state estimate is assumed perfect: its 3D pose comes from the simulator,
+  without drift (ADR 0006). The student and the baseline use only relative measurements
+  and local information, not global positions
 
 All of these will be listed in the final limitations section.
 

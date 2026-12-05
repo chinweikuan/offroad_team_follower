@@ -51,9 +51,9 @@
     <xacro:drive_wheel name="front_right" x="${drive_wheelbase / 2}" y="${-drive_track / 2}"/>
     <xacro:drive_wheel name="rear_right" x="${-drive_wheelbase / 2}" y="${-drive_track / 2}"/>
 
-    <!-- DiffDrive drives both wheels on a side at the same speed and publishes
-         odom -> base_footprint. With base_footprint on the ground, its planar pose
-         (z = 0) matches the robot's real height above the ground. -->
+    <!-- DiffDrive drives both wheels on a side at the same speed. Its odometry is planar
+         (no z, roll or pitch) and skids when turning, so it goes to /wheel_odom only,
+         kept for later use; its TF goes to an unbridged topic. -->
     <gazebo>
       <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
         <left_joint>drive_wheel_front_left_joint</left_joint>
@@ -63,8 +63,8 @@
         <wheel_separation>${drive_track}</wheel_separation>
         <wheel_radius>${drive_radius}</wheel_radius>
         <topic>/cmd_vel</topic>
-        <odom_topic>/odom</odom_topic>
-        <tf_topic>/tf</tf_topic>
+        <odom_topic>/wheel_odom</odom_topic>
+        <tf_topic>/wheel_odom/tf</tf_topic>
         <frame_id>odom</frame_id>
         <child_frame_id>base_footprint</child_frame_id>
         <odom_publish_frequency>30</odom_publish_frequency>
@@ -72,6 +72,18 @@
         <min_linear_velocity>-0.5</min_linear_velocity>
         <max_angular_velocity>1.5</max_angular_velocity>
         <min_angular_velocity>-1.5</min_angular_velocity>
+      </plugin>
+      <!-- State estimate: the true 3D pose from the simulator, as /odom and
+           odom -> base_footprint (ADR 0006). A real robot gets roll and pitch from
+           gravity; its position and yaw drift, which this leaves out. -->
+      <plugin filename="gz-sim-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher">
+        <dimensions>3</dimensions>
+        <odom_frame>odom</odom_frame>
+        <robot_base_frame>base_footprint</robot_base_frame>
+        <odom_topic>/odom</odom_topic>
+        <tf_topic>/tf</tf_topic>
+        <odom_publish_frequency>50</odom_publish_frequency>
       </plugin>
       <!-- Publishes the wheel joint states, so robot_state_publisher can place the
            wheel links in TF. -->

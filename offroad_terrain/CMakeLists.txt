@@ -1,0 +1,44 @@
+cmake_minimum_required(VERSION 3.8)
+project(offroad_terrain)
+
+if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+find_package(ament_cmake REQUIRED)
+find_package(Eigen3 REQUIRED)
+find_package(grid_map_core REQUIRED)
+find_package(grid_map_msgs REQUIRED)
+find_package(grid_map_ros REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(tf2_eigen REQUIRED)
+find_package(tf2_ros REQUIRED)
+
+# The computation, without ROS, so it can be unit tested.
+add_library(terrain_mapper src/terrain_mapper.cpp)
+target_include_directories(terrain_mapper PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+ament_target_dependencies(terrain_mapper grid_map_core Eigen3)
+
+add_executable(terrain_map_node src/terrain_map_node.cpp)
+target_link_libraries(terrain_map_node terrain_mapper)
+ament_target_dependencies(terrain_map_node
+  grid_map_msgs grid_map_ros rclcpp sensor_msgs tf2_eigen tf2_ros)
+
+install(TARGETS terrain_mapper LIBRARY DESTINATION lib ARCHIVE DESTINATION lib)
+install(TARGETS terrain_map_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY include/ DESTINATION include)
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  find_package(launch_testing_ament_cmake REQUIRED)
+  ament_add_gtest(test_terrain_mapper test/test_terrain_mapper.cpp)
+  target_link_libraries(test_terrain_mapper terrain_mapper)
+  # On the real terrain, the map's elevation must match the DEM it was made from.
+  add_launch_test(test/test_terrain_accuracy.launch.py TIMEOUT 300)
+endif()
+
+ament_package()

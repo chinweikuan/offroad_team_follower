@@ -1,0 +1,18 @@
+terrain_map_node:
+  ros__parameters:
+    use_sim_time: true
+    # The downward depth camera covers the ground in front of the robot. The sensor set
+    # is decided in the observation ADR (phase 0.7).
+    input_topic: /terrain_camera/points
+    output_topic: /terrain/grid_map
+    map_frame: odom
+    robot_frame: base_footprint
+    resolution: 0.15
+    map_length_x: 12.0
+    map_length_y: 12.0
+    # Relative to base_footprint, on the ground under the robot.
+    min_relative_z: -3.0
+    max_relative_z: 2.5
+    # Wheels at the corners reach 0.41 m from the center.
+    self_filter_radius: 0.45
+    max_cell_age_sec: 10.0

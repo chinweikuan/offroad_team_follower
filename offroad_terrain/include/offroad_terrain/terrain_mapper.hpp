@@ -1,0 +1,70 @@
+// Robot-centric terrain map built from point clouds: elevation, slope, step and drop.
+//
+// The computation has no ROS dependency, so it can be tested on its own; the node in
+// src/terrain_map_node.cpp handles messages and TF. Ported from ros2_offroad_follower
+// (offroad_costmap_plugins/src/terrain_grid_map_node.cpp).
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include <Eigen/Core>
+
+#include "grid_map_core/GridMap.hpp"
+
+namespace offroad_terrain
+{
+
+struct TerrainMapperParams
+{
+  double resolution{0.15};      // m per cell
+  double length_x{12.0};        // m, map size, centered on the robot
+  double length_y{12.0};
+  // Points are kept only within this height band relative to the robot's base
+  // (base_footprint, on the ground). Relative, so the map works at any elevation.
+  double min_relative_z{-3.0};
+  double max_relative_z{2.5};
+  // Points this close to the robot horizontally are its own body, not terrain.
+  double self_filter_radius{0.45};
+  // Cells not observed for this long are forgotten.
+  double max_cell_age{10.0};
+  // Slope and step look this many cells out for the nearest observed neighbor.
+  int neighbor_cells{2};
+  // Drop-off detection: trace every Nth sensor ray (0 disables it).
+  int drop_ray_stride{3};
+  // Only cells with a local step below this count as ground at a drop's near edge.
+  double drop_ground_max_step{0.1};
+  // Ignore unobserved cells farther than this past the last ground a ray crossed.
+  double drop_max_gap{1.5};
+  // An occluded stretch counts as a drop only if the ground must fall at least this
+  // steeply (rad) to stay below the ray.
+  double drop_min_slope{0.42};
+};
+
+class TerrainMapper
+{
+public:
+  TerrainMapper(const TerrainMapperParams & params, const std::string & frame_id);
+
+  // Add one scan. Points, the sensor origin and the robot base are in the map frame;
+  // time is in seconds.
+  void update(
+    const std::vector<Eigen::Vector3f> & points, const Eigen::Vector3d & sensor_origin,
+    const Eigen::Vector3d & robot, double time);
+
+  // Layers: elevation (m), slope (rad), step (m, includes drops), drop (m), seen (s).
+  const grid_map::GridMap & map() const {return map_;}
+
+private:
+  int nearestAlong(const grid_map::Position & from, int dx, int dy, float & z_out) const;
+  double gradientAlong(const grid_map::Position & position, float z0, int dx, int dy) const;
+  void computeSlopeAndStep();
+  void computeDrops(
+    const Eigen::Vector3d & origin, const std::vector<Eigen::Vector3f> & ray_ends);
+
+  TerrainMapperParams params_;
+  grid_map::GridMap map_;
+  double time_origin_{-1.0};
+};
+
+}  // namespace offroad_terrain
