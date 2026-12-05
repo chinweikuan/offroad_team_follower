@@ -6,7 +6,7 @@ Robot-centric terrain map from point clouds, ported from ros2_offroad_follower.
 |---|---|
 | `elevation` | Height of each 0.15 m cell (the highest point seen in it), in the odom frame |
 | `slope` | Slope from neighboring cells, rad |
-| `step` | Largest height difference to a neighbor within 2 cells, m; includes drops |
+| `step` | Largest height difference to an adjacent cell, m; includes drops |
 | `drop` | Ground that must fall away behind an edge, inferred from rays passing over it, m |
 | `seen` | When the cell was last observed, s |
 | `obstacle` | Highest point of a cell that rises more than 0.5 m above the local ground (a person, a tree), m |

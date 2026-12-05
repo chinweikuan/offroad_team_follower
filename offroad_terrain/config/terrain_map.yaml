@@ -16,6 +16,9 @@ terrain_map_node:
     # Wheels at the corners reach 0.41 m from the center.
     self_filter_radius: 0.45
     max_cell_age_sec: 10.0
+    # Steps compare adjacent cells only, so slopes under 25 degrees are not steps
+    # (docs/adr/0007-traversability-thresholds.md).
+    step_cells: 1
     # Cells rising more than obstacle_height above the lowest point within
     # obstacle_ground_radius_cells are obstacles (people, trees), not terrain.
     obstacle_height: 0.5

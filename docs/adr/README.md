@@ -27,3 +27,4 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0004 | [Real terrain: Weasel Trail, Hubbard Brook](0004-real-terrain.md) | Accepted |
 | 0005 | [Start the robot flat on the ground](0005-spawn-flat-on-the-ground.md) | Accepted |
 | 0006 | [True pose as the state estimate](0006-state-estimate.md) | Accepted |
+| 0007 | [Traversability thresholds for the costmap](0007-traversability-thresholds.md) | Accepted |

@@ -1,0 +1,28 @@
+# A local Nav2 costmap from the terrain map alone, to view or test the terrain layer.
+# The navigation stack will use the same terrain_layer block in its own costmaps.
+costmap:
+  costmap:
+    ros__parameters:
+      global_frame: odom
+      robot_base_frame: base_footprint
+      rolling_window: true
+      width: 12
+      height: 12
+      resolution: 0.15
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      always_send_full_costmap: true
+      # The wheels reach 0.32 m ahead and 0.24 m to the side; the body is inside that.
+      footprint: "[[0.35, 0.26], [0.35, -0.26], [-0.35, -0.26], [-0.35, 0.26]]"
+      plugins: ["terrain_layer", "inflation_layer"]
+      terrain_layer:
+        plugin: "offroad_costmap::TerrainCostmapLayer"
+        grid_map_topic: /terrain/grid_map
+        # docs/adr/0007-traversability-thresholds.md
+        slope_start_deg: 10.0
+        slope_lethal_deg: 25.0
+        lethal_step_m: 0.1
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0

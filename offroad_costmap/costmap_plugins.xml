@@ -1,0 +1,5 @@
+<library path="terrain_costmap_layer">
+  <class type="offroad_costmap::TerrainCostmapLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>Costs from the terrain map: slope, steps, drops and obstacles.</description>
+  </class>
+</library>

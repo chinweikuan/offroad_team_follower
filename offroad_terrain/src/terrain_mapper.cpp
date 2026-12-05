@@ -154,7 +154,7 @@ void TerrainMapper::computeSlopeAndStep()
 {
   map_["slope"].setConstant(0.0f);
   map_["step"].setConstant(0.0f);
-  const int n = params_.neighbor_cells;
+  const int n = params_.step_cells;
   for (grid_map::GridMapIterator it(map_); !it.isPastEnd(); ++it) {
     const grid_map::Index index(*it);
     if (!map_.isValid(index, "elevation")) {
@@ -169,7 +169,8 @@ void TerrainMapper::computeSlopeAndStep()
     map_.at("slope", index) = static_cast<float>(std::atan(std::hypot(dz_dx, dz_dy)));
 
     // Largest height difference to any observed cell within n cells: a ledge taller
-    // than the wheel radius is impassable whatever its average slope.
+    // than the wheel radius is impassable whatever its average slope. Kept to adjacent
+    // cells, so that ordinary slopes do not add up to a step.
     float step = 0.0f;
     for (int i = -n; i <= n; ++i) {
       for (int j = -n; j <= n; ++j) {
