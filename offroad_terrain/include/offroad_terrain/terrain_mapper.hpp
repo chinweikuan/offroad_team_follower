@@ -11,6 +11,7 @@
 #include <Eigen/Core>
 
 #include "grid_map_core/GridMap.hpp"
+#include "offroad_terrain/obstacle_classifier.hpp"
 
 namespace offroad_terrain
 {
@@ -28,6 +29,10 @@ struct TerrainMapperParams
   double self_filter_radius{0.45};
   // Cells not observed for this long are forgotten.
   double max_cell_age{10.0};
+  // Cells whose points rise far above the local ground are obstacles, not terrain
+  // (obstacle_classifier.hpp). They are forgotten sooner, since people move.
+  ObstacleParams obstacle;
+  double obstacle_max_age{3.0};
   // Slope and step look this many cells out for the nearest observed neighbor.
   int neighbor_cells{2};
   // Drop-off detection: trace every Nth sensor ray (0 disables it).
@@ -52,7 +57,8 @@ public:
     const std::vector<Eigen::Vector3f> & points, const Eigen::Vector3d & sensor_origin,
     const Eigen::Vector3d & robot, double time);
 
-  // Layers: elevation (m), slope (rad), step (m, includes drops), drop (m), seen (s).
+  // Layers: elevation (m), slope (rad), step (m, includes drops), drop (m), seen (s),
+  // obstacle (m, highest point of an obstacle cell), obstacle_seen (s).
   const grid_map::GridMap & map() const {return map_;}
 
 private:

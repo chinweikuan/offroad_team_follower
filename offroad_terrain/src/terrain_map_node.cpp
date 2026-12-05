@@ -30,6 +30,8 @@ public:
     const auto output_topic = declare_parameter<std::string>("output_topic", "/terrain/grid_map");
     const auto cloud_topic = declare_parameter<std::string>(
       "elevation_cloud_topic", "/terrain/elevation_points");
+    const auto obstacle_topic = declare_parameter<std::string>(
+      "obstacle_cloud_topic", "/terrain/obstacle_points");
     map_frame_ = declare_parameter<std::string>("map_frame", "odom");
     robot_frame_ = declare_parameter<std::string>("robot_frame", "base_footprint");
     tf_timeout_ = declare_parameter<double>("tf_timeout_sec", 0.2);
@@ -47,12 +49,18 @@ public:
     p.drop_ground_max_step = declare_parameter<double>("drop_ground_max_step", p.drop_ground_max_step);
     p.drop_max_gap = declare_parameter<double>("drop_max_gap", p.drop_max_gap);
     p.drop_min_slope = declare_parameter<double>("drop_min_slope_rad", p.drop_min_slope);
+    p.obstacle.obstacle_height = static_cast<float>(
+      declare_parameter<double>("obstacle_height", p.obstacle.obstacle_height));
+    p.obstacle.ground_radius_cells =
+      declare_parameter<int>("obstacle_ground_radius_cells", p.obstacle.ground_radius_cells);
+    p.obstacle_max_age = declare_parameter<double>("obstacle_max_age_sec", p.obstacle_max_age);
     mapper_ = std::make_unique<TerrainMapper>(p, map_frame_);
 
     tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
     map_pub_ = create_publisher<grid_map_msgs::msg::GridMap>(output_topic, 10);
     cloud_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(cloud_topic, 10);
+    obstacle_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(obstacle_topic, 10);
     cloud_sub_ = create_subscription<sensor_msgs::msg::PointCloud2>(
       input_topic, rclcpp::SensorDataQoS(),
       [this](sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {onCloud(*msg);});
@@ -110,7 +118,16 @@ private:
     msg->header.stamp = stamp;
     map_pub_->publish(std::move(msg));
 
-    // Observed cells as points (x, y, elevation), for viewers without grid map support.
+    // Observed cells as points, for viewers without grid map support.
+    cloud_pub_->publish(layerAsCloud(map, "elevation", stamp));
+    obstacle_pub_->publish(layerAsCloud(map, "obstacle", stamp));
+  }
+
+  // The cells where a layer has a value, as points (x, y, value).
+  static sensor_msgs::msg::PointCloud2 layerAsCloud(
+    const grid_map::GridMap & map, const std::string & layer,
+    const builtin_interfaces::msg::Time & stamp)
+  {
     sensor_msgs::msg::PointCloud2 cloud;
     cloud.header.frame_id = map.getFrameId();
     cloud.header.stamp = stamp;
@@ -118,9 +135,9 @@ private:
     modifier.setPointCloud2FieldsByString(1, "xyz");
     std::vector<Eigen::Vector3d> cells;
     for (grid_map::GridMapIterator it(map); !it.isPastEnd(); ++it) {
-      if (map.isValid(*it, "elevation")) {
+      if (map.isValid(*it, layer)) {
         grid_map::Position3 p;
-        map.getPosition3("elevation", *it, p);
+        map.getPosition3(layer, *it, p);
         cells.push_back(p);
       }
     }
@@ -134,7 +151,7 @@ private:
       *z = static_cast<float>(c.z());
       ++x; ++y; ++z;
     }
-    cloud_pub_->publish(cloud);
+    return cloud;
   }
 
   std::string map_frame_;
@@ -146,6 +163,7 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_sub_;
   rclcpp::Publisher<grid_map_msgs::msg::GridMap>::SharedPtr map_pub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_pub_;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr obstacle_pub_;
 };
 
 }  // namespace offroad_terrain

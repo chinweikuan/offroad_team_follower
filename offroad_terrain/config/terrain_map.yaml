@@ -16,3 +16,8 @@ terrain_map_node:
     # Wheels at the corners reach 0.41 m from the center.
     self_filter_radius: 0.45
     max_cell_age_sec: 10.0
+    # Cells rising more than obstacle_height above the lowest point within
+    # obstacle_ground_radius_cells are obstacles (people, trees), not terrain.
+    obstacle_height: 0.5
+    obstacle_ground_radius_cells: 3
+    obstacle_max_age_sec: 3.0
