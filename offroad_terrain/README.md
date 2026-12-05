@@ -43,3 +43,16 @@ ground there is seen free, or after `obstacle_max_age_sec` out of view.
 - `test/test_obstacle_classifier.cpp`: the classifier's requirements.
 - `test/test_person_obstacle.launch.py`: a person 3 m ahead on the real terrain is an
   obstacle and leaves the elevation at the true ground.
+
+## Limits
+
+- Objects lower than `obstacle_height` (0.5 m), such as a crouching person, a dog or a
+  fallen log, stay terrain. The step and slope layers see them, but a moving one leaves
+  its height in the elevation until the ground there is seen again, or for up to
+  `max_cell_age_sec` (10 s) if it is not.
+- Only the height above the local ground counts, not whether the robot fits underneath:
+  a branch between 0.5 m and `max_relative_z` (2.5 m) above the robot is an obstacle
+  even if the robot could pass below it.
+- On top of a ledge higher than 0.5 m, cells within `obstacle_ground_radius_cells` of
+  the edge see the low ground and become obstacles. The ledge is impassable either way,
+  but these obstacle cells are not objects.
