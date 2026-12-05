@@ -103,3 +103,11 @@ fixed ID per member.
   so the costmap and the safety filter avoid them only when the terrain camera has seen
   them. Members beside the robot are known only to the detector, and whether the safety
   filter should read the near zone is decided with the filter in phase 1.
+
+## Implementation note (2026-12-05)
+
+`offroad_perception` checks people hiding people per line of sight instead of by angular
+extent: a line from the sensor to a point on the target is blocked when it passes
+through a nearer person's cylinder, within that person's height. This also covers
+heights, which angular extents ignore: someone standing lower in a dip hides the feet and
+waist of a person behind them but not the head. The decision is unchanged.
