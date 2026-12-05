@@ -1,6 +1,6 @@
 # Large-map simulation speed
 
-Status: passed (2026-12-03)
+Status: passed (2026-12-03; the robot on the real terrain added 2026-12-05)
 
 ## Question
 
@@ -93,6 +93,26 @@ Tiled fine map, all sensors subscribed, everything moving, 40 simulated minutes 
 `scripts/soak_test.sh`: 2401 sim s in 1388 wall s (1.73), steady across the run
 (1.72 to 1.75 per 10 sim minutes), 0 stalls.
 
+### The robot on the real terrain (2026-12-05)
+
+ADR 0009 detects people geometrically, so the robot renders only its terrain camera; the
+lidar and the RGB-D camera are off unless `extra_sensors:=true`. Measured with the
+ported robot on the Weasel Trail world (fine grid, tiled visuals), standing still at the
+start, with `real_time_factor:=0`, the terrain map node subscribed to the terrain camera,
+and with extra sensors a ROS subscriber on each of their topics. No people. 120 s per
+run, same session:
+
+| Configuration | Sim s per wall s | Terrain camera, per wall s |
+|---|---|---|
+| Terrain camera only (default) | 29.6, repeated 29.7 | 292 messages |
+| With the lidar and the RGB-D camera | 3.83 | 39 messages |
+
+The terrain camera's message rate, 10 per sim second times the speed, shows that it
+rendered in both. It is cheap: 160 x 120 pixels with a 6 m far clip, so only the nearest
+tiles are drawn. Removing the lidar and the RGB-D camera makes the simulation about 7.7
+times faster. At 29.6, the plan's 21 simulated hours take under an hour of wall time,
+before the cost of people and of the navigation and policy nodes.
+
 ## Conclusion
 
 The large map is feasible without changing the requirements. With tiled terrain visuals
@@ -104,10 +124,10 @@ with parallel runs have not been measured.
 
 - The rig and the people move kinematically, without contacts. The robot's contact
   physics and the ROS nodes (navigation, policy) are not included; measure again once
-  the robot is ported.
+  the robot is ported. The 2026-12-05 runs include the robot's contacts but not people
+  or navigation; measure again with the full stack.
 - The same configuration varies between sessions (fine grid without the lidar: 1.63 in
   one session, 1.31 in another), so comparisons use controls from the same session.
-- The grid density and the lidar specification are not decided here. The density depends
-  on the smallest obstacle the robot must perceive. The lidar is decided with the
-  observation format, because a 360° lidar also senses team members outside the 60°
-  camera view.
+- The grid density is not decided here. It depends on the smallest obstacle the robot
+  must perceive. The lidar was decided with the observation format: off by default, with
+  team members nearby detected geometrically instead (ADR 0009).

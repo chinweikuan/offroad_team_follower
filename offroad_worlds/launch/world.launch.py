@@ -2,6 +2,7 @@
 
     ros2 launch offroad_worlds world.launch.py                      # real terrain
     ros2 launch offroad_worlds world.launch.py terrain:=synthetic seed:=3
+    ros2 launch offroad_worlds world.launch.py extra_sensors:=true  # also lidar, RGB-D
 
 The origin is on the trail for real terrain, and at height 0 for both kinds. The robot
 starts at (x, y) facing yaw, tilted to lie flat on the ground (spawn_pose.py).
@@ -38,6 +39,8 @@ def launch_setup(context):
     x, y, yaw = float(arg('x')), float(arg('y')), float(arg('yaw'))
     z, roll, pitch = aligned_pose(terrain, x, y, yaw)
     pose = {'x': x, 'y': y, 'z': z, 'roll': roll, 'pitch': pitch, 'yaw': yaw}
+    spawn_args = {k: f'{v:.4f}' for k, v in pose.items()}
+    spawn_args['extra_sensors'] = arg('extra_sensors')
 
     return [
         ExecuteProcess(
@@ -46,7 +49,7 @@ def launch_setup(context):
         TimerAction(period=5.0, actions=[IncludeLaunchDescription(
             PathJoinSubstitution(
                 [FindPackageShare('offroad_description'), 'launch', 'spawn.launch.py']),
-            launch_arguments={k: f'{v:.4f}' for k, v in pose.items()}.items(),
+            launch_arguments=spawn_args.items(),
             condition=IfCondition(LaunchConfiguration('robot')),
         )]),
     ]
@@ -66,6 +69,8 @@ def generate_launch_description():
         DeclareLaunchArgument('real_time_factor', default_value='1.0',
                               description='1 caps at real time, 0 runs unthrottled'),
         DeclareLaunchArgument('robot', default_value='true'),
+        DeclareLaunchArgument('extra_sensors', default_value='false',
+                              description='also the lidar and the RGB-D camera'),
         DeclareLaunchArgument('x', default_value='0.0', description='robot start, m'),
         DeclareLaunchArgument('y', default_value='0.0', description='robot start, m'),
         DeclareLaunchArgument('yaw', default_value='0.0', description='robot heading, rad'),

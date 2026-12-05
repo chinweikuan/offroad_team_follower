@@ -15,8 +15,8 @@ import xacro
 URDF_DIR = Path(__file__).resolve().parent.parent / 'urdf'
 
 
-def expand(name: str) -> ET.Element:
-    return ET.fromstring(xacro.process_file(str(URDF_DIR / name)).toxml())
+def expand(name: str, **args) -> ET.Element:
+    return ET.fromstring(xacro.process_file(str(URDF_DIR / name), mappings=args).toxml())
 
 
 @pytest.fixture(scope='module')
@@ -106,12 +106,26 @@ def test_only_wheels_can_touch_flat_ground(sim):
         assert poses[link.get('name')][1][2] > 0.3, link.get('name')
 
 
-def test_sensor_frames_exist(sim):
-    links = {link.get('name') for link in sim.iter('link')}
-    frames = [s.findtext('gz_frame_id') for s in sim.iter('sensor')]
-    assert len(frames) == 4
-    for frame in frames:
-        assert frame in links
+def sensor_frames(robot: ET.Element) -> dict:
+    return {s.get('name'): s.findtext('gz_frame_id') for s in robot.iter('sensor')}
+
+
+def test_only_the_terrain_camera_and_imu_by_default(sim):
+    """People are detected geometrically, so nothing else is rendered (ADR 0009)."""
+    assert set(sensor_frames(sim)) == {'terrain_camera', 'imu'}
+
+
+def test_extra_sensors_add_the_lidar_and_rgbd_camera():
+    extra = expand('go2_sim.urdf.xacro', extra_sensors='true')
+    assert set(sensor_frames(extra)) == {'terrain_camera', 'imu', 'lidar', 'rgbd_camera'}
+
+
+@pytest.mark.parametrize('extra_sensors', ['false', 'true'])
+def test_sensor_frames_exist(extra_sensors):
+    robot = expand('go2_sim.urdf.xacro', extra_sensors=extra_sensors)
+    links = {link.get('name') for link in robot.iter('link')}
+    for sensor, frame in sensor_frames(robot).items():
+        assert frame in links, sensor
 
 
 def test_hardware_model_has_no_simulator_parts(hardware):

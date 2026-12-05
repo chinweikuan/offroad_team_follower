@@ -19,7 +19,7 @@ from launch.actions import ExecuteProcess, IncludeLaunchDescription, TimerAction
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 from nav_msgs.msg import Odometry
-from sensor_msgs.msg import Image, Imu, PointCloud2
+from sensor_msgs.msg import Imu, PointCloud2
 from sensor_msgs_py import point_cloud2
 from tf2_ros import Buffer, TransformListener
 
@@ -81,15 +81,17 @@ class TestRobotInSim(unittest.TestCase):
 
     def test_1_sensors_publish_with_urdf_frames(self):
         expected = {
-            '/camera/image': (Image, 'camera_color_optical_frame'),
-            '/camera/depth_image': (Image, 'camera_color_optical_frame'),
-            '/lidar/scan/points': (PointCloud2, 'lidar_link'),
             '/terrain_camera/points': (PointCloud2, 'terrain_camera_link'),
             '/imu/data': (Imu, 'imu_link'),
         }
         for topic, (msg_type, frame) in expected.items():
             with self.subTest(topic=topic):
                 self.assertEqual(self.wait_for(msg_type, topic).header.frame_id, frame)
+        # The lidar and the RGB-D camera are off by default (ADR 0009): nothing bridges
+        # them, so Gazebo does not render them.
+        for topic in ('/lidar/scan/points', '/camera/image', '/camera/depth_image'):
+            with self.subTest(topic=topic):
+                self.assertEqual(self.node.count_publishers(topic), 0)
         odom = self.wait_for(Odometry, '/odom')
         self.assertEqual(odom.header.frame_id, 'odom')
         self.assertEqual(odom.child_frame_id, 'base_footprint')
