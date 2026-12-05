@@ -1,6 +1,7 @@
 // Unit tests for TerrainMapper on synthetic point clouds with known answers.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -72,10 +73,31 @@ TEST(TerrainMapper, LedgeShowsAsStep)
   TerrainMapper mapper(TerrainMapperParams{}, "odom");
   mapper.update(
     surface([](double x, double) {return x < 2.5 ? 0.0 : 0.3;}, 0.5, 5.0), kSensor, kRobot, 0.0);
-  EXPECT_GT(at(mapper, "step", 2.4, 0.0), 0.29);
-  EXPECT_GT(at(mapper, "step", 2.6, 0.0), 0.29);
+  // Steps compare adjacent cells, so the cells on both sides of the edge are marked;
+  // which positions those are depends on where the cell boundaries fall.
+  const auto largest_step = [&mapper](double x0, double x1) {
+      float largest = 0.0f;
+      for (double x = x0; x <= x1; x += 0.05) {
+        largest = std::max(largest, at(mapper, "step", x, 0.0));
+      }
+      return largest;
+    };
+  EXPECT_GT(largest_step(2.30, 2.45), 0.29);  // the low side, up to 0.2 m before the edge
+  EXPECT_GT(largest_step(2.50, 2.70), 0.29);  // the high side
   EXPECT_NEAR(at(mapper, "step", 1.0, 0.0), 0.0, 1e-4);
   EXPECT_NEAR(at(mapper, "step", 4.0, 0.0), 0.0, 1e-4);
+}
+
+// A plain 20 degree slope is not a step. Comparing cells 2 apart (0.3 m) once made it
+// one: 0.3 m * tan(20 deg) = 0.11 m, over the 0.1 m lethal step.
+TEST(TerrainMapper, SlopeIsNotAStep)
+{
+  TerrainMapper mapper(TerrainMapperParams{}, "odom");
+  const double k = std::tan(20.0 * kPi / 180.0);
+  mapper.update(surface([k](double x, double) {return k * x;}, 0.5, 5.0), kSensor, kRobot, 0.0);
+  for (double x = 1.0; x <= 4.5; x += 0.5) {
+    EXPECT_LT(at(mapper, "step", x, 0.0), 0.07) << "x = " << x;
+  }
 }
 
 TEST(TerrainMapper, IgnoresTheRobotsOwnBody)

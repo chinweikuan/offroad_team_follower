@@ -33,8 +33,12 @@ struct TerrainMapperParams
   // (obstacle_classifier.hpp). They are forgotten sooner, since people move.
   ObstacleParams obstacle;
   double obstacle_max_age{3.0};
-  // Slope and step look this many cells out for the nearest observed neighbor.
+  // Slope looks this many cells out for the nearest observed neighbor.
   int neighbor_cells{2};
+  // Step compares a cell with the cells this close. One cell: over 0.15 m (0.21 m
+  // diagonally), a slope alone rises 0.1 m only at about 25 degrees, the lethal slope,
+  // so slopes are not counted as steps (docs/adr/0007-traversability-thresholds.md).
+  int step_cells{1};
   // Drop-off detection: trace every Nth sensor ray (0 disables it).
   int drop_ray_stride{3};
   // Only cells with a local step below this count as ground at a drop's near edge.
