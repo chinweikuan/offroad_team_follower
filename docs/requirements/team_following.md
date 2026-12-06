@@ -3,7 +3,7 @@
 Follow a beacon-carrying leader through off-road terrain while keeping clear of the other team members.
 
 - Status: Draft
-- Last updated: 2026-12-05 (UTC+8)
+- Last updated: 2026-12-06 (UTC+8)
 - Authors: CWK (requirements and design decisions), Claude (formatting and translation)
 
 ## 1. Use Case
@@ -88,17 +88,22 @@ When rules conflict, resolve them in this order:
 | Task | Fraction of same-direction travel time spent 10–20 m from the leader | Counted only during same-direction travel | Relative | No worse than baseline |
 | Task | Fraction of time with at least one person behind the robot | Order by distance traveled along the route; resting people count | Relative | No worse than baseline |
 | Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping, the robot has stopped within 20 m of the leader | Relative | No worse than baseline |
-| Safety | Minimum distance to anyone | Robot-caused approaches only (see note 1) | Absolute | ≥ 0.5 m |
-| Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1) | Absolute | ≤ 5 s (provisional) |
-| Safety | Safety filter interventions per run | Commands the shared filter slowed or stopped (ADR 0008) | Relative | Set after first measurements |
+| Safety | Minimum distance to anyone | Robot-caused approaches only (see note 1). The safety filter enforces it (see note 2) | Absolute | ≥ 0.5 m |
+| Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s (provisional) |
+| Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014) | Relative | Set after first measurements |
+| Safety | People interventions per run | Stretches of commands the shared filter slowed or stopped for a person (ADR 0014) | Relative | Set after first measurements |
 | Social | Passes between two team members | The robot's path crosses the line between two members less than 3 m apart | Absolute | 0 |
 | Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3; each continuous stretch over 3 s counts once | Relative | No worse than baseline |
 | Terrain | Tip-overs | Body tilt exceeds 60° | Absolute | 0 |
-| Terrain | Stuck events | The leader is moving and the robot is not in a stop-and-wait state, but the robot moves less than 0.1 m in 10 s | Relative | No worse than baseline |
+| Terrain | Stuck events | The leader is in same-direction travel and more than 20 m from the robot, but the robot moves less than 0.1 m in 10 s (ADR 0013) | Relative | No worse than baseline |
 | Smoothness | RMS jerk | Second time derivative of linear velocity | Relative | Set after first measurements |
 | Smoothness | Steering reversals per minute | Sign changes of angular velocity where its magnitude exceeds 0.1 rad/s | Relative | Set after first measurements |
 
 **Note 1**: a robot-caused approach is one where the robot moves toward that person faster than 0.05 m/s. A team member walking up to a stationary robot is not a violation.
+
+**Note 2**: the safety filter stops robot-caused approaches within 0.5 m of a person it detects nearby (ADR 0014), so the minimum distance now checks that the filter works. A method that leans on the filter shows it in its people interventions. After an intervention the run mixes the method's commands with the filter's, so the time closer than 1.5 m is also reported over the runs without people interventions, to check that conclusions hold there.
+
+All metrics are computed offline from the recorded runs. The first 5 s of each run are a warm-up in which nobody moves; they are left out (ADR 0013).
 
 ### 5.3 Overall Acceptance
 
@@ -120,7 +125,10 @@ When rules conflict, resolve them in this order:
 | S8 | Unseen terrain | **Testing only** |
 
 - **Generalization**: testing-only scenarios are combinations or variations of situations seen in training. S7 tests generalization in behavior, and S8 tests generalization in terrain.
+- **Events** (ADR 0012): each scenario adds an event to normal travel, with its time, duration and side drawn from the run's seed. A time window opens 60 to 90 s into the run and closes at 120 s; an event that concerns a member (S4, S6, S7) picks them from where the robot is at that moment, and the people then follow the script without reacting to the robot. A run where no member fits before the window closes is marked "event not triggered", counted and reported, never dropped.
+- **Seeds**: training uses seeds 0–9 999 and testing 100 000 and up, so testing meets S1–S6 in runs never trained on.
 - **The training/testing split is frozen before any experiment** and is not changed afterward.
+- **A run** (ADR 0013) starts with the team in single file on the trail and the robot in the middle of it, 10–20 m behind the leader with at least one member behind. It ends after 240 s or when the leader reaches the end of the route. It ends early, as a failure, when the robot tips over, gets stuck for 30 s or leaves the map. Every run starts the simulation afresh.
 - **Runs**: start with 10 runs per scenario per method and compute confidence intervals. If the intervals are too wide to separate the methods, add runs.
 - **Methods compared**:
   1. Baseline: a classical system with the same sensors as the student
@@ -138,7 +146,7 @@ The leader or team members do something that was not anticipated in training.
 
 - A physical robot (Unitree Go2) and physical beacon hardware (UWB)
 - Quadruped locomotion: a four-wheel skid-steer stand-in is used (ADR 0003)
-- Team members follow scripts and do not react to the robot
+- Team members follow scripts and do not react to the robot. In Gazebo they are cylinders without collision, which the terrain camera sees (ADR 0012)
 - No walking animation
 - The beacon is assumed perfect, with no noise and no dropouts
 - Team members are detected geometrically, without noise, and tracked perfectly
