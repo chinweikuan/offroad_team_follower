@@ -1,0 +1,117 @@
+# 0013. Episodes and metrics: a fresh start per episode, metrics computed offline
+
+Status: Proposed
+Date: 2026-12-06
+
+## Context
+
+The comparison takes 320 evaluation episodes (requirements, section 6), and behavior
+cloning with DAgger needs several hundred more to collect data. An episode lasts 4
+minutes of simulated time. The recorder (offroad_observation) saves one `.npz` per run,
+with a row every 0.1 s: the observation, the command, the robot's true pose and
+velocity, and every person's true position.
+
+The metrics (section 5.2) are computed from ground truth sampled every 0.1 s. Some need
+more than positions: same-direction travel and the correct-stop rate depend on what the
+leader is doing, and the stuck metric depends on "the robot not being in a stop-and-wait
+state", a state of the rule program that a learned policy does not have.
+
+Three questions are decided here: how an episode starts and ends, how the simulation is
+reset between episodes, and how the metrics are computed.
+
+## Options
+
+### Reset between episodes
+
+**A. Restart everything.** Stop Gazebo and every node, and launch again. Each episode
+starts from a clean state.
+
+**B. Reset in place.** Keep Gazebo running; move the robot back, clear the terrain map,
+the costmaps and Nav2, and restart the team script. Faster, but every node that keeps
+state must be reset correctly. One that is missed, such as a costmap keeping an obstacle
+from the last episode, contaminates the next one in a way that is hard to notice.
+
+**C. A first, B later if needed.** Measure the start-up time with A and add B only if
+data collection turns out too slow.
+
+Measured on 2026-12-06, from launching Gazebo, the terrain map, the detector and the
+observation builder together to the first observation with terrain in it: 6.8, 7.0 and
+7.1 s over three runs. Shutting down took 0.5 s. At 25 times real time, an episode of
+245 s of simulated time takes about 10 s. With A and a guessed 5 s more for Nav2, an
+episode takes 17 to 23 s; with B and a guessed 2 s reset, about 12 s. Over the 320
+evaluation episodes and about 800 for imitation learning (a rough estimate), A costs 1.5
+to 3 hours more in all, run unattended.
+
+### Where the leader's state comes from
+
+**A. Inferred from positions.** For example, the leader has stopped when slower than
+0.1 m/s. It works on any data, but adds thresholds with debatable edges: whether a slow
+walk is a stop, and when a backtrack begins.
+
+**B. Recorded by the script.** The script knows what the leader is doing and publishes
+it with the positions (ADR 0012). The state is the truth, with no inference error.
+
+## Decision
+
+**Restart everything for each episode (A).** The difference is a few hours of
+unattended running over the whole project, and one leak from an incomplete reset would
+make the whole evaluation untrustworthy.
+
+**An episode starts and ends as follows.**
+
+- Start: the team stands in single file on the trail with the gaps drawn for the
+  episode (ADR 0012), and the robot in the middle of the team: 10 to 20 m behind the
+  leader, with at least one member behind it. The start along the trail is drawn from
+  the seed; the trail leaves about 20 m to vary it in.
+- Warm-up: for the first 5 s of simulated time nobody moves, so that the terrain map,
+  the costmaps and the detector have data. These rows are recorded but left out of the
+  metrics. A real robot also stands still while it starts up.
+- Normal end: 240 s after the warm-up, or when the leader reaches the end of the route,
+  where the leader stops. Events are not cut short by the route's end.
+- Early end, counted as a failure: the robot tips over (tilt over 60 degrees); it gets
+  stuck for good (in the situation of the stuck metric below, it moves less than 0.5 m in
+  30 s); or it leaves the map.
+- Coming closer than 1.5 m to anyone does not end an episode; it is counted by the
+  metrics. Ending it would cut short the data of a method after one mistake.
+
+**The script records the leader's state (B).** Metrics that the requirements define by
+geometry, such as "heading toward the leader" (an angle under 45 degrees), are still
+computed from positions as defined.
+
+**Metrics are computed offline** by a module in plain Python without ROS. It reads an
+episode's `.npz` and writes one row per episode to a table. When a definition changes,
+the metrics are computed again without running the simulation again. The 2D simulator
+writes the same format and gets the same metrics. Confidence intervals across episodes
+are computed in phase 4.
+
+The recorded episode gains:
+
+- each person's state from the script (walking, stopped, backtracking, resting,
+  overtaking);
+- the event: the scenario, the seed, whether the event triggered, when and for whom;
+- the safety filter's command before and after filtering, and why it intervened
+  (ADR 0014);
+- why the episode ended.
+
+People's velocities are differences of their positions. Positions are exact, so this
+adds no noise. "Who is behind the robot" orders everyone by their distance along the
+trail, found by projecting onto the trail line.
+
+**The stuck metric is defined by the situation**, so that it means the same for every
+method: the leader is in same-direction travel and more than 20 m from the robot, so
+the rules say the robot should move, and the robot moves less than 0.1 m in 10 s.
+
+## Consequences
+
+- Each episode pays about 7 s of start-up. If data collection in phase 3 turns out too
+  slow, a reset in place can be added then, with its own check that nothing carries
+  over.
+- `offroad_msgs/Person` gains the person's state, and the recorder saves it.
+- The stuck metric's definition in the requirements changes to the one above.
+- RMS jerk differentiates velocity twice, which amplifies high-frequency noise from the
+  physics engine. The robot's true velocity is checked on the baseline's runs in phase 2;
+  if noise dominates, a low-pass filter is added and recorded here.
+- Each metric gets unit tests on small hand-made trajectories, for example a path
+  between two members that must count as one pass.
+- The start-up time was measured without Nav2, without the team's cylinders (ADR 0012)
+  and with no policy running. It is measured again in phase 2.
