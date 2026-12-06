@@ -2,8 +2,10 @@
 
 Steps the episode every 0.1 s of simulated time, from /clock: when the simulation runs
 ahead, several steps are taken at once, so the team's time always equals the simulated
-time since the node's first clock message. The warm-up of 5 s covers the other nodes
-starting.
+time since the start. With wait_for_start, the start is the episode monitor's, on
+/episode/status: the simulation runs over 20 times faster than real time, so the other
+nodes take minutes of simulated time to be ready, and the people stand still until they
+are (ADR 0013). Without it, the start is the node's first clock message.
 
 Reads the robot's position from TF (odom -> base_footprint), for picking the people of
 an event; without it, events of members wait. Publishes:
@@ -23,7 +25,7 @@ import math
 
 import rclpy
 from geometry_msgs.msg import Pose
-from offroad_msgs.msg import Person, PersonArray, TeamEvent
+from offroad_msgs.msg import EpisodeStatus, Person, PersonArray, TeamEvent
 from offroad_worlds.dem import DEFAULT, DemTerrain
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -71,12 +73,15 @@ class TeamNode(Node):
         self.world_frame = self.declare_parameter('world_frame', 'odom').value
         self.robot_frame = self.declare_parameter('robot_frame', 'base_footprint').value
         self.gazebo = self.declare_parameter('gazebo', True).value
+        self.wait_for_start = self.declare_parameter('wait_for_start', False).value
 
         # Team scripts need a trail line, which only DEM terrains have.
         self.terrain = DemTerrain(terrain_name)
         trail = Trail(self.terrain.trail)
         self.episode = make_episode(trail, self.scenario, self.seed)
-        self.start = None  # the simulated time of the first clock message
+        self.start = None  # simulated time when the team's time is 0
+        self.spawn_requested = False
+        self.last_publish = -math.inf  # simulated time, while standing before the start
         self.last_event = None
 
         self.tf_buffer = Buffer()
@@ -86,6 +91,8 @@ class TeamNode(Node):
         self.event_pub = self.create_publisher(TeamEvent, '/team/event', latched)
         self.marker_pub = self.create_publisher(MarkerArray, '/team/markers', 10)
         self.create_subscription(Clock, '/clock', self.on_clock, 10)
+        if self.wait_for_start:
+            self.create_subscription(EpisodeStatus, '/episode/status', self.on_status, latched)
 
         self.spawned = 0
         self.pending = 0
@@ -97,13 +104,25 @@ class TeamNode(Node):
             f'{self.scenario}, seed {self.seed}, terrain {terrain_name}; robot start '
             f'x={start.x:.2f} y={start.y:.2f} yaw={start.yaw:.3f}; gazebo {self.gazebo}')
 
+    def on_status(self, msg: EpisodeStatus):
+        if self.start is None and msg.status != EpisodeStatus.STATUS_WAITING:
+            self.start = msg.start_time
+            self.get_logger().info(f'episode started at {self.start:.1f} s')
+
     def on_clock(self, msg: Clock):
         now = msg.clock.sec + msg.clock.nanosec * 1e-9
-        if self.start is None:
+        if self.gazebo and not self.spawn_requested:
+            self.spawn_requested = True
+            self.spawn()
+        if self.start is None and not self.wait_for_start:
             self.start = now
-            self.publish(msg.clock)
-            if self.gazebo:
-                self.spawn()
+        if self.start is None or now < self.start:
+            # Standing at the start: publish the positions every step's worth of time.
+            if now >= self.last_publish + DT - 1e-6:
+                self.last_publish = now
+                self.publish(msg.clock)
+                if self.gazebo:
+                    self.move()
             return
         team = self.episode.team
         due = math.floor((now - self.start) / DT + 1e-6)

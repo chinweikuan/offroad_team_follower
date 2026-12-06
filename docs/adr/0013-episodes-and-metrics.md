@@ -115,3 +115,19 @@ the rules say the robot should move, and the robot moves less than 0.1 m in 10 s
   between two members that must count as one pass.
 - The start-up time was measured without Nav2, without the team's cylinders (ADR 0012)
   and with no policy running. It is measured again in phase 2.
+
+## Implementation note (2026-12-06)
+
+`offroad_episode` starts an episode when every node is ready, not when the simulation
+starts. Gazebo runs over 20 times faster than real time from the moment it launches,
+while the other nodes take about 7 s of real time to be ready: in the first runs that
+was 385 s of simulated time. A warm-up counted from the team's first clock message would
+have been over long before the detector or the recorder had any data.
+
+The episode monitor publishes `/episode/status` (`offroad_msgs/EpisodeStatus`): waiting
+until it has the robot's pose, the people, the detector's output and an observation with
+seen terrain, and the team and recorder nodes are up; then running, with the simulated
+start time; then ended, with the reason. The team stands still until the start and
+counts its time from it, so the warm-up of 5 s follows the start as decided. The
+recorder saves the start time and the end, and the metrics leave out rows before the
+start and the warm-up. The decision is unchanged.

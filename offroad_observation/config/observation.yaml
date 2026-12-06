@@ -15,6 +15,9 @@ observation_costmap:
       update_frequency: 10.0
       publish_frequency: 10.0
       always_send_full_costmap: true
+      # Simulated time jumps by minutes when /clock starts, which would use up any
+      # ordinary timeout before the robot's transform arrives; wait for it instead.
+      initial_transform_timeout: 1000000.0  # s
       footprint: "[[0.35, 0.26], [0.35, -0.26], [-0.35, -0.26], [-0.35, 0.26]]"
       plugins: ["terrain_layer"]
       terrain_layer:

@@ -1,0 +1,69 @@
+"""Everything for one episode (ADR 0013): the world with the robot at the scenario's start,
+the terrain map, the detector, the observation, the team, the recorder and the monitor.
+
+    ros2 launch offroad_episode episode.launch.py scenario:=S4 seed:=100000 \\
+        output_dir:=/root/ws/runs/test
+
+The episode starts once every node is ready and ends when /episode/status says so;
+run_episodes stops the launch then, which makes the recorder save. method selects what
+drives the robot: none (it stands still) until the baseline exists (phase 2).
+"""
+
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
+from offroad_team.episode import make_episode
+from offroad_team.trail import Trail
+from offroad_worlds.dem import DEFAULT, DemTerrain
+
+METHODS = ('none',)
+
+
+def include(package, name, arguments):
+    return IncludeLaunchDescription(
+        PathJoinSubstitution([FindPackageShare(package), 'launch', name]),
+        launch_arguments={k: str(v) for k, v in arguments.items()}.items())
+
+
+def launch_setup(context):
+    def arg(name):
+        return LaunchConfiguration(name).perform(context)
+
+    scenario, seed, terrain = arg('scenario'), int(arg('seed')), arg('terrain')
+    method = arg('method')
+    if method not in METHODS:
+        raise ValueError(f'method {method}: expected one of {METHODS}')
+    start = make_episode(Trail(DemTerrain(terrain).trail), scenario, seed).robot_start
+    name = arg('episode') or f'{scenario}_{seed}'
+    return [
+        include('offroad_worlds', 'world.launch.py', {
+            'terrain': terrain, 'real_time_factor': arg('real_time_factor'),
+            'x': f'{start.x:.4f}', 'y': f'{start.y:.4f}', 'yaw': f'{start.yaw:.5f}'}),
+        include('offroad_terrain', 'terrain_map.launch.py', {}),
+        include('offroad_perception', 'people_detector.launch.py', {'terrain': terrain}),
+        include('offroad_observation', 'observation.launch.py', {}),
+        include('offroad_team', 'team.launch.py', {
+            'scenario': scenario, 'seed': seed, 'wait_for_start': 'true'}),
+        include('offroad_observation', 'recorder.launch.py', {
+            'output_dir': arg('output_dir'), 'episode': name}),
+        Node(package='offroad_episode', executable='episode_monitor', output='screen',
+             parameters=[{'use_sim_time': True, 'terrain': terrain}]),
+    ]
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument('scenario', default_value='S1', description='S1 to S8'),
+        DeclareLaunchArgument('seed', default_value='100000',
+                              description='training 0 to 9999, testing 100000 and up'),
+        DeclareLaunchArgument('method', default_value='none', description=str(METHODS)),
+        DeclareLaunchArgument('terrain', default_value=DEFAULT),
+        DeclareLaunchArgument('output_dir', default_value='/tmp/offroad_episodes'),
+        DeclareLaunchArgument('episode', default_value='',
+                              description='file name without .npz; empty for <scenario>_<seed>'),
+        DeclareLaunchArgument('real_time_factor', default_value='0',
+                              description='0 runs as fast as it can'),
+        OpaqueFunction(function=launch_setup),
+    ])

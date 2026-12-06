@@ -33,7 +33,9 @@ runner (phase 1b) passes it to the world, set it by hand.
 
 The node steps the episode from `/clock`: every 0.1 s of simulated time one step, several
 at once when the simulation runs ahead, so the team's time is the simulated time since
-the node's first clock message. The robot's position comes from TF (odom ->
+the start. With `wait_for_start:=true`, as `offroad_episode` runs it, the start is the
+episode monitor's on `/episode/status`, and the people stand still until then; otherwise
+it is the node's first clock message. The robot's position comes from TF (odom ->
 base_footprint); until it is known, events of members wait.
 
 With `gazebo:=true` the node spawns one cylinder per person, 0.25 m in radius and 1.7 m
