@@ -45,7 +45,7 @@ ros2 launch offroad_observation observation.launch.py
 ros2 launch offroad_observation recorder.launch.py output_dir:=/tmp/episodes
 ```
 
-`/team/ground_truth` comes from the phase 1 team scripts.
+`/team/ground_truth` comes from the team script (`ros2 launch offroad_team team.launch.py`).
 
 ## Tests
 

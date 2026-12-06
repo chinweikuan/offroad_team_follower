@@ -13,6 +13,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   msg/PersonArray.msg
   msg/PersonDetection.msg
   msg/PersonDetectionArray.msg
+  msg/TeamEvent.msg
   DEPENDENCIES geometry_msgs std_msgs
 )
 

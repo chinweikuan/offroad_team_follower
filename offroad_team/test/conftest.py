@@ -1,5 +1,12 @@
-"""Shared fixtures: the real trail, and episodes run with a stand-in robot."""
+"""Shared fixtures: the real trail, and episodes run with a stand-in robot.
 
+colcon runs the packages' tests in parallel, and other packages start Gazebo worlds of
+the same name. This package's launch tests get their own ROS domain and Gazebo
+partition, so that clocks, services and poses do not mix. The launched processes
+inherit both.
+"""
+
+import os
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -10,6 +17,9 @@ from offroad_team.episode import Episode, make_episode
 from offroad_team.trail import Trail
 
 ROBOT_SPEED = 0.8  # m/s, the stand-in robot's top speed
+
+os.environ['ROS_DOMAIN_ID'] = '61'
+os.environ['GZ_PARTITION'] = 'offroad_team_test'
 
 
 @pytest.fixture(scope='session')

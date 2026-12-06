@@ -1,9 +1,9 @@
 # offroad_team
 
 The team the robot follows: a leader and three members walking along the trail, and the
-scenario events S1 to S8 (ADR 0012). Plain Python without ROS, so that the 2D simulator
-for residual RL moves the team the same way; a ROS node that publishes it and moves the
-people's cylinders in Gazebo comes next, in phase 1a2.
+scenario events S1 to S8 (ADR 0012). The core is plain Python without ROS, so that the
+2D simulator for residual RL moves the team the same way; a ROS node publishes it and
+moves the people's cylinders in Gazebo.
 
 | Part | Use |
 |---|---|
@@ -11,6 +11,48 @@ people's cylinders in Gazebo comes next, in phase 1a2.
 | `team.py` | One step of 0.1 s for everyone: the leader's speed, members following, passing, sideways drift, the team rule |
 | `scenarios.py` | The events, the seed ranges for training and testing |
 | `episode.py` | The start layout and one episode from a seed |
+| `team_node.py` | The ROS node |
+| `launch/team.launch.py` | The node, and a bridge to Gazebo's services for creating and moving entities |
+
+## The node
+
+```bash
+ros2 launch offroad_worlds world.launch.py x:=... y:=... yaw:=...   # the robot's start
+ros2 launch offroad_team team.launch.py scenario:=S4 seed:=100000
+ros2 launch offroad_team team.launch.py gazebo:=false             # no cylinders
+```
+
+The node logs where the robot should start for the scenario and seed; until the episode
+runner (phase 1b) passes it to the world, set it by hand.
+
+| Topic | Type | Content |
+|---|---|---|
+| `/team/ground_truth` | `offroad_msgs/PersonArray` | Every 0.1 s: each person's position on the ground (height from the DEM), in odom, and state |
+| `/team/event` | `offroad_msgs/TeamEvent` | Latched; whenever the event's status changes |
+| `/team/markers` | `visualization_msgs/MarkerArray` | Cylinders for RViz and Foxglove; the leader orange, members blue |
+
+The node steps the episode from `/clock`: every 0.1 s of simulated time one step, several
+at once when the simulation runs ahead, so the team's time is the simulated time since
+the node's first clock message. The robot's position comes from TF (odom ->
+base_footprint); until it is known, events of members wait.
+
+With `gazebo:=true` the node spawns one cylinder per person, 0.25 m in radius and 1.7 m
+tall, without collision, and moves it every step with Gazebo's `set_pose` service. The
+terrain camera sees them. A step's moves are skipped while the previous ones are
+pending.
+
+Measured on 2026-12-06 with the world, the terrain map, the detector and the observation
+running (S4, testing seed 100000, the robot standing at its start):
+
+- The cylinders matched `/team/ground_truth` to the centimeter, at most one step late.
+- In the terrain map, the member 2.8 m ahead of the robot made 6 obstacle cells and
+  nothing else did; the member 7.1 m ahead was outside the 12 x 12 m map and the one
+  2.5 m behind outside the camera's view, both detected by the detector.
+- 23.3 times real time, as ADR 0012 measured with cylinders moved by a test script.
+- The robot never moved, so it fell behind everyone and the S4 event was reported as not
+  triggered.
+
+## The core in Python
 
 ```python
 from offroad_worlds.dem import DemTerrain
@@ -70,8 +112,8 @@ refuse training seeds.
 
 ## Tests
 
-The tests run episodes with a stand-in robot that keeps its start distance behind the
-leader, as a follower in the middle of the team would.
+The tests of the core run episodes with a stand-in robot that keeps its start distance
+behind the leader, as a follower in the middle of the team would.
 
 - `test/test_trail.py`: a straight line, no jump in offsets at a 30 degree bend, a round
   trip on the real trail, and how far smoothing moves the line.
@@ -81,6 +123,16 @@ leader, as a follower in the middle of the team would.
 - `test/test_scenarios.py`: the seed split, and each event over 10 seeds: when it starts,
   who it picks, what they do, and that people pass at least 0.85 m apart; events not
   triggered when nobody fits or the robot is unknown.
+- `test/test_team_node_launch.py`: the node without a simulator, the test driving
+  `/clock`: positions in odom on the DEM's ground, states, nobody moving in the warm-up,
+  the same positions as the Python episode after the same number of steps, and the S2
+  event on `/team/event`.
+- `test/test_team_gazebo_launch.py`: the node in the default world; the cylinders'
+  poses in Gazebo follow `/team/ground_truth`.
+
+colcon runs packages' tests in parallel, and other packages start a world of the same
+name, so `test/conftest.py` gives this package's tests their own `ROS_DOMAIN_ID` and
+`GZ_PARTITION`.
 
 Over 30 testing seeds per scenario, every event triggered with the stand-in robot. The
 closest two people came was 0.89 m between centers (S7), 1.0 m in S3, S4 and S6, and
