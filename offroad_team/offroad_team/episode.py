@@ -31,7 +31,8 @@ ROBOT_CLEARANCE = 1.75  # m along the trail to the people on either side
 START_MARGIN = 5.0  # m from the trail's start to the last member
 START_SPREAD = 20.0  # m
 # Members needed (ahead of the robot, behind it) at the start, so that the event can
-# happen: S6 rests someone ahead of the robot, S7 overtakes it with two members.
+# happen: S7 overtakes the robot with two members. S6 rests someone ahead of the robot;
+# with the current ranges every layout has one, and the entry guards against changes.
 NEEDED = {'S6': (1, 1), 'S7': (0, 2)}
 
 

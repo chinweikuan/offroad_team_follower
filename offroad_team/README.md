@@ -61,8 +61,10 @@ reported as not triggered. An overtake ends 2 m past the person who was just ahe
 the robot when it started, or 1.5 m behind the leader, so the people never follow the
 robot.
 
-The start layout depends on the scenario only where an event needs it: S6 starts with at
-least one member ahead of the robot, S7 with two behind it. Members' IDs are shuffled
+The robot can never start between the leader and the first member (that gap would need
+11.75 m), so it starts with one member ahead and two behind, or two ahead and one behind.
+S7 needs two behind and keeps only the first; S6 needs one ahead, which every layout
+already has. Members' IDs are shuffled
 along the file. Training seeds are 0 to 9 999, testing seeds 100 000 and up; S7 and S8
 refuse training seeds.
 
