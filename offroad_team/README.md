@@ -1,0 +1,96 @@
+# offroad_team
+
+The team the robot follows: a leader and three members walking along the trail, and the
+scenario events S1 to S8 (ADR 0012). Plain Python without ROS, so that the 2D simulator
+for residual RL moves the team the same way; a ROS node that publishes it and moves the
+people's cylinders in Gazebo comes next, in phase 1a2.
+
+| Part | Use |
+|---|---|
+| `trail.py` | The trail as a smooth curve: a position from (s, d), the distance along the trail and the offset to its left, and back. The metrics use it to order people along the route |
+| `team.py` | One step of 0.1 s for everyone: the leader's speed, members following, passing, sideways drift, the team rule |
+| `scenarios.py` | The events, the seed ranges for training and testing |
+| `episode.py` | The start layout and one episode from a seed |
+
+```python
+from offroad_worlds.dem import DemTerrain
+from offroad_team.episode import make_episode
+from offroad_team.trail import Trail
+
+trail = Trail(DemTerrain().trail)
+episode = make_episode(trail, 'S4', seed=100_000)
+start = episode.robot_start          # where to spawn the robot
+while episode.team.moving_time < 240.0:
+    episode.step(robot_xy)           # the robot's position, or None
+    xy = episode.team.positions()    # everyone, leader first
+```
+
+## How the team walks
+
+| | |
+|---|---|
+| Leader | A base speed per episode from 0.4 to 0.8 m/s, wandering within 10 % of it with a new target every 20 s |
+| Members | Each keeps its own gap, drawn per episode from 3 to 8 m, to the nearest person ahead who is not resting; up to 1.0 m/s; stops when nobody is ahead |
+| Speed changes | At most 0.5 m/s per second, for everyone |
+| Sideways | Drifts within 0.5 m of the trail's center, a new target every 5 to 15 s; never steps into someone alongside |
+| Passing | The leader, an overtaking member, or a member coming up on someone resting steps 1.0 m to the side of a slower person within 4 m ahead, until 1 m past them |
+| Repulsion | Pushes apart two people closer than 0.8 m between centers, as a last resort; in the checks below it never acted |
+| Team rule | The leader waits when the last member would be more than 30 m behind, braking early so that the span never exceeds it, and walks on below 25 m |
+| Warm-up | Nobody moves for the first 5 s (ADR 0013) |
+| Route end | The leader stops 5 m before the trail's end |
+
+People are placed by s and d along a smoothed trail line: OpenStreetMap's polyline has
+bends of up to 20 degrees at single points, where offsets along its normal would jump.
+Smoothing over 3 m on each side moves the line less than 0.5 m.
+
+## Events
+
+| Scenario | Event | Drawn from the seed |
+|---|---|---|
+| S1, S8 | None (S8 runs on another terrain, phase 4) | |
+| S2 | The leader stops | When; 20 to 60 s |
+| S3 | The leader walks back on one side, braking to stop at the turning point, then walks on | When; 5 to 15 m; the side |
+| S4 | The nearest member behind the robot overtakes it | When; the side; 1.0 to 1.5 m out |
+| S5 | The last member rests | When; 30 to 90 s |
+| S6 | The nearest member ahead of the robot rests | When; 20 to 60 s |
+| S7 | The two nearest members behind the robot overtake, the second 0 to 3 s after the first | When; each one's side and offset |
+
+The window opens 60 to 90 s after the warm-up and closes at 120 s. A member's event
+starts at the first moment in the window when someone fits; otherwise the event is
+reported as not triggered. An overtake ends 2 m past the person who was just ahead of
+the robot when it started, or 1.5 m behind the leader, so the people never follow the
+robot.
+
+The start layout depends on the scenario only where an event needs it: S6 starts with at
+least one member ahead of the robot, S7 with two behind it. Members' IDs are shuffled
+along the file. Training seeds are 0 to 9 999, testing seeds 100 000 and up; S7 and S8
+refuse training seeds.
+
+## Tests
+
+The tests run episodes with a stand-in robot that keeps its start distance behind the
+leader, as a follower in the middle of the team would.
+
+- `test/test_trail.py`: a straight line, no jump in offsets at a 30 degree bend, a round
+  trip on the real trail, and how far smoothing moves the line.
+- `test/test_team.py`: the start layout for 10 seeds in three scenarios, the same seed
+  giving the same walk, the warm-up, normal travel (speeds, offsets, gaps, distances),
+  the route's end, and the team rule.
+- `test/test_scenarios.py`: the seed split, and each event over 10 seeds: when it starts,
+  who it picks, what they do, and that people pass at least 0.85 m apart; events not
+  triggered when nobody fits or the robot is unknown.
+
+Over 30 testing seeds per scenario, every event triggered with the stand-in robot. The
+closest two people came was 0.89 m between centers (S7), 1.0 m in S3, S4 and S6, and
+about 3 m in the others; the span from the leader to the last member stayed at or below
+29.9 m.
+
+## Limits
+
+- People follow the smoothed trail line, which comes from OpenStreetMap and is not
+  checked against the terrain: where the line is off the real path, people walk on the
+  sidehill.
+- Overtakes, passes and turns are rules, not a model of how people move around each
+  other.
+- The stand-in robot in the tests holds its place in the team; a robot that falls behind
+  everyone leaves S4 and S7 nothing to trigger, which the episode reports.
