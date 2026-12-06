@@ -12,6 +12,9 @@ costmap:
       update_frequency: 5.0
       publish_frequency: 2.0
       always_send_full_costmap: true
+      # Simulated time jumps by minutes when /clock starts, which would use up any
+      # ordinary timeout before the robot's transform arrives; wait for it instead.
+      initial_transform_timeout: 1000000.0  # s
       # The wheels reach 0.32 m ahead and 0.24 m to the side; the body is inside that.
       footprint: "[[0.35, 0.26], [0.35, -0.26], [-0.35, -0.26], [-0.35, 0.26]]"
       plugins: ["terrain_layer", "inflation_layer"]

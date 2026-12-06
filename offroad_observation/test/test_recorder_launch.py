@@ -14,7 +14,10 @@ from geometry_msgs.msg import Twist
 from launch import LaunchDescription
 from launch_ros.actions import Node
 from nav_msgs.msg import Odometry
-from offroad_msgs.msg import MemberObservation, Observation, Person, PersonArray
+from offroad_msgs.msg import (
+    EpisodeStatus, MemberObservation, Observation, Person, PersonArray, TeamEvent,
+)
+from rclpy.qos import DurabilityPolicy, QoSProfile
 
 from offroad_observation import vector
 
@@ -54,6 +57,9 @@ class TestRecorder(unittest.TestCase):
             cmd_pub = node.create_publisher(Twist, '/cmd_vel', 10)
             odom_pub = node.create_publisher(Odometry, '/odom', 10)
             people_pub = node.create_publisher(PersonArray, '/team/ground_truth', 10)
+            latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+            status_pub = node.create_publisher(EpisodeStatus, '/episode/status', latched)
+            event_pub = node.create_publisher(TeamEvent, '/team/event', latched)
             end = time.monotonic() + 20.0
             while obs_pub.get_subscription_count() == 0 and time.monotonic() < end:
                 rclpy.spin_once(node, timeout_sec=0.1)
@@ -61,8 +67,15 @@ class TestRecorder(unittest.TestCase):
 
             people = PersonArray()
             people.header.frame_id = 'odom'
-            people.people = [Person(id=0), Person(id=1)]
+            people.people = [Person(id=0, state=Person.STATE_STOPPED),
+                             Person(id=1, state=Person.STATE_RESTING)]
             people.people[1].position.x = 3.0
+            # Published once, early, as the monitor and the team do; latched.
+            event_pub.publish(TeamEvent(scenario='S6', seed=100_003,
+                                        status=TeamEvent.STATUS_ACTIVE, start_time=70.5,
+                                        person_ids=[1]))
+            status_pub.publish(EpisodeStatus(status=EpisodeStatus.STATUS_RUNNING,
+                                             start_time=101.0))
             odom = Odometry()
             odom.pose.pose.position.x = 7.0
             odom.pose.pose.orientation.w = 1.0
@@ -75,6 +88,10 @@ class TestRecorder(unittest.TestCase):
                 time.sleep(0.05)  # let the recorder take them before the observation
                 obs_pub.publish(observation(k))
                 time.sleep(0.05)
+            status_pub.publish(EpisodeStatus(
+                status=EpisodeStatus.STATUS_ENDED, start_time=101.0,
+                end=EpisodeStatus.END_STUCK, failure=True, detail='stuck'))
+            time.sleep(0.5)
         finally:
             rclpy.shutdown()
 
@@ -100,3 +117,15 @@ class TestSavedEpisode(unittest.TestCase):
         np.testing.assert_array_equal(data['people_ids'], [0, 1])
         self.assertEqual(data['people_xyz'].shape, (ROWS, 2, 3))
         self.assertTrue(math.isclose(data['people_xyz'][last, 1, 0], 3.0))
+        np.testing.assert_array_equal(data['people_state'][last],
+                                      [Person.STATE_STOPPED, Person.STATE_RESTING])
+        # The episode and its event.
+        self.assertEqual(float(data['episode_start']), 101.0)
+        self.assertEqual(int(data['end']), EpisodeStatus.END_STUCK)
+        self.assertTrue(bool(data['failure']))
+        self.assertEqual(str(data['end_detail']), 'stuck')
+        self.assertEqual((str(data['scenario']), int(data['seed'])), ('S6', 100_003))
+        self.assertEqual(int(data['event_status']), TeamEvent.STATUS_ACTIVE)
+        self.assertEqual(float(data['event_start_time']), 70.5)
+        np.testing.assert_array_equal(data['event_person_ids'], [1])
+        self.assertEqual(list(OUTPUT.glob('*.partial.npz')), [])

@@ -10,3 +10,4 @@ team:
     world_frame: odom
     robot_frame: base_footprint
     gazebo: true             # spawn and move the people's cylinders
+    wait_for_start: false    # true: stand still until /episode/status says the episode runs

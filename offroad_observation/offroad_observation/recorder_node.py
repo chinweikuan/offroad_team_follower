@@ -11,14 +11,27 @@ Each observation on /observation adds one row with what was latest at that momen
                     The response to row k usually arrives after it, in row k + 1.
     robot_pose      true (x, y, z, roll, pitch, yaw) from /odom, for the metrics
     robot_twist     true (linear, angular) velocity
-    people_ids, people_xyz
-                    true positions from /team/ground_truth, NaN before the first
+    people_ids, people_xyz, people_state
+                    true positions and what each person is doing, from
+                    /team/ground_truth; NaN and 0 before the first
 
-Rows are written in memory and saved once, when the node shuts down. One run of the
-node is one episode.
+and, once per episode, the latest of:
+
+    episode_start, end, end_detail, failure
+                    from /episode/status (ADR 0013): the simulated time the episode
+                    started, why it ended (offroad_msgs/EpisodeStatus END_*); -1 and 0
+                    if it never started or ended
+    scenario, seed, event_status, event_start_time, event_person_ids
+                    from /team/event (ADR 0012)
+
+Rows before episode_start + the warm-up are not part of the episode's metrics. Rows are
+written in memory and saved once, when the node shuts down. One run of the node is one
+episode.
 """
 
 import math
+import os
+import signal
 from datetime import datetime
 from pathlib import Path
 
@@ -26,9 +39,10 @@ import numpy as np
 import rclpy
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
-from offroad_msgs.msg import Observation, PersonArray
+from offroad_msgs.msg import EpisodeStatus, Observation, PersonArray, TeamEvent
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 
 from offroad_observation import vector
 from offroad_observation.builder_node import euler
@@ -46,7 +60,13 @@ class RecorderNode(Node):
         self.odom = None
         self.people = None  # {id: (x, y, z)}
         self.people_ids = None  # fixed by the first message
+        self.states = None  # {id: state}
+        self.status = None  # the latest EpisodeStatus
+        self.event = None  # the latest TeamEvent
         self.rows = []
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(EpisodeStatus, '/episode/status', self.on_status, latched)
+        self.create_subscription(TeamEvent, '/team/event', self.on_event, latched)
         self.create_subscription(Observation, '/observation', self.on_observation, 50)
         self.create_subscription(Twist, '/cmd_vel', self.on_cmd, 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
@@ -58,8 +78,15 @@ class RecorderNode(Node):
     def on_odom(self, msg: Odometry):
         self.odom = msg
 
+    def on_status(self, msg: EpisodeStatus):
+        self.status = msg
+
+    def on_event(self, msg: TeamEvent):
+        self.event = msg
+
     def on_people(self, msg: PersonArray):
         self.people = {p.id: (p.position.x, p.position.y, p.position.z) for p in msg.people}
+        self.states = {p.id: p.state for p in msg.people}
         if self.people_ids is None:
             self.people_ids = sorted(self.people)
 
@@ -71,9 +98,10 @@ class RecorderNode(Node):
             pose = (p.position.x, p.position.y, p.position.z, *euler(p.orientation))
             t = self.odom.twist.twist
             twist = (t.linear.x, t.angular.z)
-        people = None
+        people, states = None, None
         if self.people is not None:
             people = [self.people.get(i, (math.nan,) * 3) for i in self.people_ids]
+            states = [self.states.get(i, 0) for i in self.people_ids]
         self.rows.append({
             'time': msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9,
             'vector': vector.from_message(msg),
@@ -92,6 +120,7 @@ class RecorderNode(Node):
             'robot_pose': pose,
             'robot_twist': twist,
             'people_xyz': people,
+            'people_state': states,
         })
 
     def save(self) -> Path | None:
@@ -102,15 +131,35 @@ class RecorderNode(Node):
         for row in self.rows:
             if row['people_xyz'] is None:
                 row['people_xyz'] = [(math.nan,) * 3] * n_people
+                row['people_state'] = [0] * n_people
         arrays = {key: np.asarray([row[key] for row in self.rows])
                   for key in self.rows[0] if key != 'member_ids'}
         arrays['member_ids'] = np.asarray(self.rows[0]['member_ids'], dtype=np.int64)
         arrays['people_ids'] = np.asarray(self.people_ids or [], dtype=np.int64)
         arrays['people_xyz'] = arrays['people_xyz'].reshape(len(self.rows), n_people, 3)
+        arrays['people_state'] = arrays['people_state'].astype(np.uint8).reshape(
+            len(self.rows), n_people)
         arrays['vector_version'] = np.asarray(vector.VERSION)
+        status = self.status
+        started = status is not None and status.status != EpisodeStatus.STATUS_WAITING
+        arrays['episode_start'] = np.asarray(status.start_time if started else -1.0)
+        arrays['end'] = np.asarray(status.end if status is not None else 0, dtype=np.uint8)
+        arrays['end_detail'] = np.asarray(status.detail if status is not None else '')
+        arrays['failure'] = np.asarray(bool(status is not None and status.failure))
+        event = self.event
+        arrays['scenario'] = np.asarray(event.scenario if event else '')
+        arrays['seed'] = np.asarray(event.seed if event else -1, dtype=np.int64)
+        arrays['event_status'] = np.asarray(event.status if event else 0, dtype=np.uint8)
+        arrays['event_start_time'] = np.asarray(event.start_time if event else -1.0)
+        arrays['event_person_ids'] = np.asarray(
+            list(event.person_ids) if event else [], dtype=np.int64)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         path = self.output_dir / f'{self.name}.npz'
-        np.savez_compressed(path, **arrays)
+        # Write under another name and rename when complete, so that a save cut short
+        # never leaves a file that looks whole.
+        partial = self.output_dir / f'{self.name}.partial.npz'
+        np.savez_compressed(partial, **arrays)
+        os.replace(partial, path)
         self.get_logger().info(f'saved {len(self.rows)} rows to {path}')
         return path
 
@@ -122,7 +171,14 @@ def main():
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass  # Ctrl-C or the launch system stopping the node
+    except RuntimeError:
+        # rclpy can fail to take a message when SIGINT shuts its context down mid-spin;
+        # the recording is still saved below. Anything else is a real error.
+        if rclpy.ok():
+            raise
     finally:
+        # A second Ctrl-C, or the launch system passing one on, must not cut the save.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         node.save()
         node.destroy_node()
         rclpy.try_shutdown()

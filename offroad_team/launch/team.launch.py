@@ -26,6 +26,8 @@ def generate_launch_description():
                               description='spawn and move cylinders in Gazebo'),
         DeclareLaunchArgument('world', default_value='terrain',
                               description="the Gazebo world's name"),
+        DeclareLaunchArgument('wait_for_start', default_value='false',
+                              description='stand still until the episode monitor starts'),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         Node(
             package='offroad_team',
@@ -36,6 +38,7 @@ def generate_launch_description():
                 'seed': LaunchConfiguration('seed'),
                 'gazebo': LaunchConfiguration('gazebo'),
                 'world': world,
+                'wait_for_start': LaunchConfiguration('wait_for_start'),
                 'use_sim_time': LaunchConfiguration('use_sim_time'),
             }],
         ),
