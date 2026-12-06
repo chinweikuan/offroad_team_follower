@@ -33,9 +33,8 @@ default, for the robustness experiments.
 ```bash
 ros2 launch offroad_worlds world.launch.py
 ros2 launch offroad_perception people_detector.launch.py   # same terrain as the world
+ros2 launch offroad_team team.launch.py                     # publishes /team/ground_truth
 ```
-
-The team scripts that publish `/team/ground_truth` come in phase 1.
 
 ## Tests
 

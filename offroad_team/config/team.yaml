@@ -1,0 +1,12 @@
+# The team script (ADR 0012). scenario and seed are set per episode, usually from the
+# launch arguments.
+team:
+  ros__parameters:
+    use_sim_time: true
+    scenario: S1
+    seed: 100000            # training seeds 0 to 9999, testing 100000 and up
+    terrain: weasel_trail_c  # a DEM name under offroad_worlds data/; it needs a trail line
+    world: terrain           # the Gazebo world's name, for its services
+    world_frame: odom
+    robot_frame: base_footprint
+    gazebo: true             # spawn and move the people's cylinders
