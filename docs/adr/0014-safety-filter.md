@@ -1,6 +1,6 @@
 # 0014. Safety filter: terrain and nearby people, interventions counted by cause
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-06
 
 ## Context

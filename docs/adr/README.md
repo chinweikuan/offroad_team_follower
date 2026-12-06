@@ -32,6 +32,6 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0009 | [People perception: a geometric detector with a noise model](0009-people-perception.md) | Accepted |
 | 0010 | [Terrain in the observation: a coarse costmap around the robot](0010-terrain-observation.md) | Accepted |
 | 0011 | [Teacher and baseline: one rule program with different inputs](0011-teacher-and-baseline.md) | Accepted |
-| 0012 | [Team scripts: kinematic walkers along the trail](0012-team-scripts.md) | Proposed |
-| 0013 | [Episodes and metrics: a fresh start per episode, metrics computed offline](0013-episodes-and-metrics.md) | Proposed |
-| 0014 | [Safety filter: terrain and nearby people, interventions counted by cause](0014-safety-filter.md) | Proposed |
+| 0012 | [Team scripts: kinematic walkers along the trail](0012-team-scripts.md) | Accepted |
+| 0013 | [Episodes and metrics: a fresh start per episode, metrics computed offline](0013-episodes-and-metrics.md) | Accepted |
+| 0014 | [Safety filter: terrain and nearby people, interventions counted by cause](0014-safety-filter.md) | Accepted |

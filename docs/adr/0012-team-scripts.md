@@ -1,6 +1,6 @@
 # 0012. Team scripts: kinematic walkers along the trail
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-06
 
 ## Context
@@ -166,3 +166,22 @@ before any experiment (section 6).
   it is cut before evaluation, in phase 4.
 - The numbers above (speeds, gaps, the event window, durations) are first choices. They
   are checked against how the episodes look and may change before the split is frozen.
+
+## Implementation note (2026-12-06)
+
+`offroad_team` settles three details the decision left open. The decision is unchanged.
+
+- The start layout depends on the scenario where an event needs it. Every episode starts
+  with at least one member behind the robot (ADR 0013); S7 starts with two, since
+  otherwise it could trigger only if the robot fell back. With gaps of 3 to 8 m, the
+  robot 10 to 20 m behind the leader and 1.75 m from its neighbors, the robot can never
+  stand between the leader and the first member, so it starts with one member ahead and
+  two behind, or two ahead and one behind; S7 keeps only the first. S6 also asks for a
+  member ahead of the robot, which with these numbers every layout already has; the
+  check stays in case the ranges change.
+- An overtake ends 2 m past the person who was just ahead of the robot when it started,
+  a member or the leader, and at the latest 1.5 m behind the leader. Ending it past the
+  robot would make the overtaking member follow the robot. In the tests the member is
+  ahead of the robot when the overtake ends.
+- Members' IDs are shuffled along the file at the start, so that an ID says nothing
+  about where its member walks.

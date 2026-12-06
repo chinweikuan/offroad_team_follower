@@ -1,6 +1,6 @@
 # 0013. Episodes and metrics: a fresh start per episode, metrics computed offline
 
-Status: Proposed
+Status: Accepted
 Date: 2026-12-06
 
 ## Context
