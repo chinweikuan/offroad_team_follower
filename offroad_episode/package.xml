@@ -11,6 +11,7 @@
   <exec_depend>rclpy</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>offroad_msgs</exec_depend>
   <exec_depend>offroad_worlds</exec_depend>
@@ -18,6 +19,7 @@
   <exec_depend>offroad_terrain</exec_depend>
   <exec_depend>offroad_perception</exec_depend>
   <exec_depend>offroad_observation</exec_depend>
+  <exec_depend>offroad_safety</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
   <test_depend>launch_testing</test_depend>

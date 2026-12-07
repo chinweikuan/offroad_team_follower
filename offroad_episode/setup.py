@@ -25,6 +25,7 @@ setup(
     entry_points={
         'console_scripts': [
             'episode_monitor = offroad_episode.monitor_node:main',
+            'forward = offroad_episode.forward_node:main',
             'run_episodes = offroad_episode.run_episodes:main',
         ],
     },

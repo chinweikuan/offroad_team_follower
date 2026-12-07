@@ -26,8 +26,9 @@ between them at any heading.
 
 `episode_recorder` adds a row per observation and saves `<output_dir>/<episode>.npz` when
 it stops; one run is one episode. Each row has the observation (its fields and the
-policy vector), the latest `/cmd_vel`, the robot's true pose and velocity, and every
-person's true position and state. The response to row k usually arrives after it, in row
+policy vector), the latest `/cmd_vel`, the method's command before the safety filter and
+why the filter changed it (`/safety/filter`, ADR 0014), the robot's true pose and
+velocity, and every person's true position and state. The response to row k usually arrives after it, in row
 k + 1. Once per file it also keeps the episode's start and end (`/episode/status`) and
 the scenario's event (`/team/event`); rows before the start and its 5 s warm-up are not
 part of the episode's metrics. A file is written under a temporary name and renamed
@@ -63,13 +64,14 @@ ros2 launch offroad_observation recorder.launch.py output_dir:=/tmp/episodes
   map with a ledge and an unseen patch: velocities, the leader, member slots, the ledge in
   one cell with no inflation around it, and the unseen patch.
 - `test/test_recorder_launch.py`: the saved file's fields, shapes and alignment, the
-  people's states, the episode's start and end, the event, and no partial file left.
+  people's states, the filter's command and cause, the episode's start and end, the
+  event, and no partial file left.
 
 ## Limits
 
 - Highest cost per cell is pessimistic on rough ground. On the real terrain at the
   start, the median of mostly seen cells was 146 and 11 % were lethal, while the trail
   itself costs about 35 at full resolution.
-- The command recorded is whatever was last on `/cmd_vel`; the teacher's shadow command
-  for DAgger is added in phase 1.
+- The commands recorded are whatever was last on `/cmd_vel` and `/safety/filter`; the
+  teacher's shadow command for DAgger is added with the teacher (phase 2).
 - Episodes are kept in memory and saved once, at the end: a crash loses the episode.

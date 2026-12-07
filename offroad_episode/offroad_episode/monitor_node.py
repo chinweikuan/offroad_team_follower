@@ -2,9 +2,9 @@
 
 The simulation runs over 20 times faster than real time, while the other nodes take
 seconds of real time to be ready, so the episode starts only once they are: an
-observation with seen terrain, the detector's output, the robot's pose, and the team and
-the recorder running. The team stands still until then and counts its time from the
-start.
+observation with seen terrain, the detector's output, the robot's pose, and the team, the
+recorder and the safety filter running. The team stands still until then and counts its
+time from the start.
 
 While running, every 0.1 s of simulated time, the monitor checks the end conditions
 (ending.py) on the robot's true pose (/odom) and the people's (/team/ground_truth), and
@@ -28,7 +28,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from offroad_episode.ending import FAILURES, End, Ending, Sample
 
 PERIOD = 0.1  # s of simulated time
-REQUIRED_NODES = ('team', 'episode_recorder')
+REQUIRED_NODES = ('team', 'episode_recorder', 'safety_filter')
 
 
 class MonitorNode(Node):

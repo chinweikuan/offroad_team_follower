@@ -99,7 +99,7 @@ When rules conflict, resolve them in this order:
 | Smoothness | RMS jerk | Second time derivative of linear velocity | Relative | Set after first measurements |
 | Smoothness | Steering reversals per minute | Sign changes of angular velocity where its magnitude exceeds 0.1 rad/s | Relative | Set after first measurements |
 
-**Note 1**: a robot-caused approach is one where the robot moves toward that person faster than 0.05 m/s. A team member walking up to a stationary robot is not a violation.
+**Note 1**: a robot-caused approach is one where the robot moves toward that person faster than 0.05 m/s. A team member walking up to a stationary robot is not a violation. Distances to people are measured body to body: from the edge of the robot's footprint (0.7 × 0.52 m) to the surface of the person (a cylinder of 0.25 m radius), negative when they overlap. The robot moves toward a person when this distance shrinks with the person held where they are.
 
 **Note 2**: the safety filter stops robot-caused approaches within 0.5 m of a person it detects nearby (ADR 0014), so the minimum distance now checks that the filter works. A method that leans on the filter shows it in its people interventions. After an intervention the run mixes the method's commands with the filter's, so the time closer than 1.5 m is also reported over the runs without people interventions, to check that conclusions hold there.
 

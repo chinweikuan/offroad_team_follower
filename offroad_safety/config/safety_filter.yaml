@@ -1,0 +1,16 @@
+# The shared safety filter (ADR 0014). The horizon, the gap to people and keeping the
+# angular velocity are first choices, tuned with the baseline in phase 2.
+safety_filter:
+  ros__parameters:
+    world_frame: odom        # the costmap's and /odom's frame
+    period: 0.1              # s, how often the watchdog checks
+    timeout: 0.5             # s without a command before the robot is stopped
+    horizon: 1.0             # s the command is held for along its arc
+    step: 0.1                # s between checked footprints
+    person_gap: 0.5          # m, body to body
+    closing_speed: 0.05      # m/s; slower approaches are not the robot's doing
+    cause_radius: 1.0        # m, a costmap hit this close to a person counts as people
+    speed_step: 0.1          # m/s, how the linear velocity is lowered
+    half_length: 0.35        # m, the footprint, as in the costmaps
+    half_width: 0.26
+    person_radius: 0.25      # m, the people in the simulation
