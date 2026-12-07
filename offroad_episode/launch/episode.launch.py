@@ -1,12 +1,14 @@
 """Everything for one episode (ADR 0013): the world with the robot at the scenario's start,
-the terrain map, the detector, the observation, the team, the recorder and the monitor.
+the terrain map, the detector, the observation, the team, the safety filter, the method,
+the recorder and the monitor.
 
     ros2 launch offroad_episode episode.launch.py scenario:=S4 seed:=100000 \\
         output_dir:=/root/ws/runs/test
 
 The episode starts once every node is ready and ends when /episode/status says so;
 run_episodes stops the launch then, which makes the recorder save. method selects what
-drives the robot: none (it stands still) until the baseline exists (phase 2).
+drives the robot, through the safety filter (ADR 0014): none (it stands still) or forward
+(straight ahead at 0.5 m/s, to check the filter) until the baseline exists (phase 2).
 """
 
 from launch import LaunchDescription
@@ -18,7 +20,7 @@ from offroad_team.episode import make_episode
 from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
 
-METHODS = ('none',)
+METHODS = ('none', 'forward')
 
 
 def include(package, name, arguments):
@@ -37,6 +39,11 @@ def launch_setup(context):
         raise ValueError(f'method {method}: expected one of {METHODS}')
     start = make_episode(Trail(DemTerrain(terrain).trail), scenario, seed).robot_start
     name = arg('episode') or f'{scenario}_{seed}'
+    methods = {
+        'none': [],
+        'forward': [Node(package='offroad_episode', executable='forward', output='screen',
+                         parameters=[{'use_sim_time': True}])],
+    }
     return [
         include('offroad_worlds', 'world.launch.py', {
             'terrain': terrain, 'real_time_factor': arg('real_time_factor'),
@@ -46,6 +53,8 @@ def launch_setup(context):
         include('offroad_observation', 'observation.launch.py', {}),
         include('offroad_team', 'team.launch.py', {
             'scenario': scenario, 'seed': seed, 'wait_for_start': 'true'}),
+        include('offroad_safety', 'safety_filter.launch.py', {}),
+        *methods[method],
         include('offroad_observation', 'recorder.launch.py', {
             'output_dir': arg('output_dir'), 'episode': name}),
         Node(package='offroad_episode', executable='episode_monitor', output='screen',

@@ -12,17 +12,18 @@ ros2 run offroad_episode run_episodes --scenarios S1 S4 --seeds 100000-100009 \
 
 | Part | Use |
 |---|---|
-| `launch/episode.launch.py` | The world with the robot at the scenario's start, the terrain map, the detector, the observation, the team, the recorder and the monitor |
+| `launch/episode.launch.py` | The world with the robot at the scenario's start, the terrain map, the detector, the observation, the team, the safety filter (offroad_safety), the method, the recorder and the monitor |
 | `ending.py` | The end conditions, without ROS |
 | `monitor_node.py` | `episode_monitor`: starts the episode when every node is ready and ends it, on `/episode/status` |
 | `run_episodes.py` | `run_episodes`: one episode after another |
+| `forward_node.py` | `forward`: a test method that drives straight ahead |
 
 ## Start
 
 Gazebo runs over 20 times faster than real time from the moment it launches, and the
 other nodes take seconds of real time to be ready. The monitor waits for the robot's
-pose, the people, the detector's output, an observation with seen terrain, and the team
-and recorder nodes. It then publishes the simulated start time; the team stands still
+pose, the people, the detector's output, an observation with seen terrain, and the team,
+recorder and safety filter nodes. It then publishes the simulated start time; the team stands still
 until then, and the warm-up of 5 s follows. In the runs below, Gazebo had run 385 to
 400 s of simulated time by the start.
 
@@ -53,8 +54,35 @@ recorded as `timeout` or `crashed`, and the next one runs anyway.
 | `<out>/<scenario>_<seed>.json` | Scenario, seed, method, the end and whether it is a failure, the start time, simulated and real seconds, the commit, whether the recording was saved, the largest gap between recorded rows and how many exceed 0.15 s |
 | `<out>/logs/<scenario>_<seed>.log` | Everything the launch printed |
 
-`method` selects what drives the robot. Until the baseline exists (phase 2) the only one
-is `none`: the robot stands still, so episodes end stuck once the leader is 20 m away.
+`method` selects what drives the robot, always through the safety filter (ADR 0014).
+Until the baseline exists (phase 2) there are two, neither of them a compared method:
+
+| Method | |
+|---|---|
+| `none` | Nothing: the robot stands still, so episodes end stuck once the leader is 20 m away |
+| `forward` | Straight ahead at 0.5 m/s from the end of the warm-up, to give the filter something to stop |
+
+## Measured with `forward`
+
+On 2026-12-07 in the container, S1, S4 and S7 with seeds 100000 to 100002, 9 episodes in
+1 min 35 s: all ended stuck after 48 to 76 s of simulated time, every recording saved,
+no gap between rows over 0.20 s. The robot drove 0.1 to 10.6 m until the filter stopped
+it for terrain, with 1 to 6 terrain interventions per episode and no people
+interventions.
+
+Two findings beyond the filter:
+
+- **Steep trail.** In 3 episodes (S1 and S4 with seed 100000, S7 with 100001) the filter
+  stopped the robot at the start. There the trail is 24 to 26 degrees steep in the
+  elevation model, and the terrain costmap makes 25 degrees lethal (ADR 0007), so cells
+  ahead are lethal. Along the whole trail the slope's median is 12.8 degrees, its 99th
+  percentile 26.7 and its maximum 29.7; 2.8 % of it is steeper than 25 degrees.
+- **People walk through the robot.** The cylinders have no collision and the team
+  scripts do not avoid the robot, so members walking along the trail pass through it: in
+  5 of the 9 episodes someone overlapped the robot. In one (S4, 100000) the robot was
+  creeping at 0.1 m/s for terrain while a member walked through it from behind; with the
+  member's center near the robot's, moving forward did not shrink the distance to the
+  nearest edge, so it was not a hit.
 
 ## Gaps
 
@@ -71,6 +99,8 @@ it in lockstep is decided in phase 2, when a controller's delay can be measured.
   when the situation breaks; and the seed ranges of the runner.
 - `test/test_monitor_launch.py`: the monitor without a simulator: waiting until every
   input has arrived, then starting, then ending stuck 35 s later.
+
+The safety filter's own tests are in offroad_safety.
 
 The runner and the launch need Gazebo and a minute or more per batch, so they are checked
 by hand (below), not in CI.

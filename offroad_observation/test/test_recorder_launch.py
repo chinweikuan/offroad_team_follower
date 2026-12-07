@@ -15,7 +15,8 @@ from launch import LaunchDescription
 from launch_ros.actions import Node
 from nav_msgs.msg import Odometry
 from offroad_msgs.msg import (
-    EpisodeStatus, MemberObservation, Observation, Person, PersonArray, TeamEvent,
+    EpisodeStatus, MemberObservation, Observation, Person, PersonArray, SafetyFilter,
+    TeamEvent,
 )
 from rclpy.qos import DurabilityPolicy, QoSProfile
 
@@ -55,6 +56,7 @@ class TestRecorder(unittest.TestCase):
             node = rclpy.create_node('test_recorder')
             obs_pub = node.create_publisher(Observation, '/observation', 50)
             cmd_pub = node.create_publisher(Twist, '/cmd_vel', 10)
+            filter_pub = node.create_publisher(SafetyFilter, '/safety/filter', 10)
             odom_pub = node.create_publisher(Odometry, '/odom', 10)
             people_pub = node.create_publisher(PersonArray, '/team/ground_truth', 10)
             latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -82,8 +84,11 @@ class TestRecorder(unittest.TestCase):
             for k in range(ROWS):
                 cmd = Twist()
                 cmd.linear.x = 0.5
+                # The method asked for 0.8 m/s; the filter slowed it for terrain.
+                filtered = SafetyFilter(raw_linear=0.8, linear=0.5,
+                                        cause=SafetyFilter.CAUSE_TERRAIN)
                 for publisher, msg in ((people_pub, people), (odom_pub, odom),
-                                       (cmd_pub, cmd)):
+                                       (cmd_pub, cmd), (filter_pub, filtered)):
                     publisher.publish(msg)
                 time.sleep(0.05)  # let the recorder take them before the observation
                 obs_pub.publish(observation(k))
@@ -113,6 +118,8 @@ class TestSavedEpisode(unittest.TestCase):
         # Every row after the first few has the command, the true pose and the people.
         last = -1
         np.testing.assert_allclose(data['cmd'][last], [0.5, 0.0])
+        np.testing.assert_allclose(data['cmd_raw'][last], [0.8, 0.0], rtol=1e-6)
+        self.assertEqual(int(data['filter_cause'][last]), SafetyFilter.CAUSE_TERRAIN)
         np.testing.assert_allclose(data['robot_pose'][last], [7.0, 0, 0, 0, 0, 0])
         np.testing.assert_array_equal(data['people_ids'], [0, 1])
         self.assertEqual(data['people_xyz'].shape, (ROWS, 2, 3))

@@ -9,6 +9,11 @@ Each observation on /observation adds one row with what was latest at that momen
                     the observation's fields; members in slot order (member_ids)
     cmd             (linear, angular) of the latest /cmd_vel, NaN before the first.
                     The response to row k usually arrives after it, in row k + 1.
+    cmd_raw, filter_cause
+                    from the latest /safety/filter (ADR 0014): the method's command
+                    before the filter, NaN when there was none, and why the filter
+                    changed it (offroad_msgs/SafetyFilter CAUSE_*); NaN and NO_FILTER
+                    before the first
     robot_pose      true (x, y, z, roll, pitch, yaw) from /odom, for the metrics
     robot_twist     true (linear, angular) velocity
     people_ids, people_xyz, people_state
@@ -39,7 +44,9 @@ import numpy as np
 import rclpy
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
-from offroad_msgs.msg import EpisodeStatus, Observation, PersonArray, TeamEvent
+from offroad_msgs.msg import (
+    EpisodeStatus, Observation, PersonArray, SafetyFilter, TeamEvent,
+)
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -48,6 +55,7 @@ from offroad_observation import vector
 from offroad_observation.builder_node import euler
 
 NAN2 = (math.nan, math.nan)
+NO_FILTER = 255  # filter_cause before the first /safety/filter
 
 
 class RecorderNode(Node):
@@ -57,6 +65,8 @@ class RecorderNode(Node):
         self.name = self.declare_parameter('episode', '').value or datetime.now().strftime(
             'episode_%Y%m%d_%H%M%S')
         self.cmd = NAN2
+        self.cmd_raw = NAN2
+        self.filter_cause = NO_FILTER
         self.odom = None
         self.people = None  # {id: (x, y, z)}
         self.people_ids = None  # fixed by the first message
@@ -69,11 +79,16 @@ class RecorderNode(Node):
         self.create_subscription(TeamEvent, '/team/event', self.on_event, latched)
         self.create_subscription(Observation, '/observation', self.on_observation, 50)
         self.create_subscription(Twist, '/cmd_vel', self.on_cmd, 10)
+        self.create_subscription(SafetyFilter, '/safety/filter', self.on_filter, 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.create_subscription(PersonArray, '/team/ground_truth', self.on_people, 10)
 
     def on_cmd(self, msg: Twist):
         self.cmd = (msg.linear.x, msg.angular.z)
+
+    def on_filter(self, msg: SafetyFilter):
+        self.cmd_raw = (msg.raw_linear, msg.raw_angular)
+        self.filter_cause = msg.cause
 
     def on_odom(self, msg: Odometry):
         self.odom = msg
@@ -117,6 +132,8 @@ class RecorderNode(Node):
             'terrain_cost': np.asarray(msg.terrain_cost, dtype=np.uint8),
             'terrain_seen': np.asarray(msg.terrain_seen, dtype=np.float32),
             'cmd': self.cmd,
+            'cmd_raw': self.cmd_raw,
+            'filter_cause': self.filter_cause,
             'robot_pose': pose,
             'robot_twist': twist,
             'people_xyz': people,
@@ -137,6 +154,7 @@ class RecorderNode(Node):
         arrays['member_ids'] = np.asarray(self.rows[0]['member_ids'], dtype=np.int64)
         arrays['people_ids'] = np.asarray(self.people_ids or [], dtype=np.int64)
         arrays['people_xyz'] = arrays['people_xyz'].reshape(len(self.rows), n_people, 3)
+        arrays['filter_cause'] = arrays['filter_cause'].astype(np.uint8)
         arrays['people_state'] = arrays['people_state'].astype(np.uint8).reshape(
             len(self.rows), n_people)
         arrays['vector_version'] = np.asarray(vector.VERSION)

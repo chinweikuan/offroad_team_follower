@@ -108,3 +108,31 @@ How the filter works:
 - The 1 s horizon, the 0.5 m radius and holding the angular velocity are first choices,
   tuned with the baseline in phase 2. The 1 s horizon at the robot's top speed of
   1.0 m/s reaches 1 m ahead, well inside the 3 m near zone.
+
+## Implementation note (2026-12-07)
+
+`offroad_safety` implements the filter. Details the decision left open:
+
+- **Distance to people** is measured body to body: from the edge of the robot's
+  footprint to the surface of the person's cylinder, negative when they overlap. Center
+  to center, 0.5 m would already be a collision (half the robot's length, 0.35 m, plus a
+  person's radius, 0.25 m). Requirements, section 5.2, note 1, now says so, and the
+  metrics will use the same function.
+- **Closing speed** is how fast that distance shrinks between two predicted footprints,
+  with the person held where they are, so only the robot's own motion counts.
+- **Lowering the speed**: the command's linear velocity, then multiples of 0.1 m/s below
+  it, then zero. Steps of 0.05 m/s would let the robot creep toward a person at exactly
+  the closing threshold.
+- **Earliest hit**: the cause is that of the first predicted footprint that hits; at the
+  same footprint, a person wins.
+- **Pose**: the robot's true pose from `/odom`, as the observation uses (ADR 0006).
+- **When it runs**: each command is filtered when it arrives. Every 0.1 s of simulated
+  time a watchdog sends zero if no command has come for 0.5 s: Gazebo's drive keeps the
+  last command it received, so a method that stops publishing would leave the robot
+  driving. Zero is also sent while the pose, the costmap or the detections have not
+  arrived. These two are recorded as their own causes, not as interventions.
+- **The episode** waits for the filter node too, and the `forward` method (straight
+  ahead at 0.5 m/s, from the end of the warm-up) checks the filter in episodes. It is a
+  test method, not one of the compared methods.
+
+The decision is unchanged.
