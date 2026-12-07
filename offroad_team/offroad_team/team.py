@@ -10,12 +10,15 @@ step of DT seconds:
 - the leader, an overtaking member, or a member coming up on someone resting, steps
   aside to pass a slower person within PASS_AHEAD m ahead, until PASS_BEYOND m past them;
   members otherwise stay behind the person they follow;
+- everyone steps around the robot the same way, when they would reach it within
+  ROBOT_PASS_TIME s and it is within ROBOT_ON_TRAIL m of the trail's center; only the
+  offset changes, not anyone's speed;
 - the offset drifts slowly within LATERAL_DRIFT m of the trail's center, but nobody
-  steps sideways into someone alongside;
+  steps sideways into someone, or the robot, alongside;
 - a weak repulsion pushes apart any two people closer than MIN_SEPARATION m.
 
 Nobody moves during the first WARMUP seconds (ADR 0013). The robot is not part of the
-team: its position is only passed to the scenario, which uses it to pick people for
+team: people only step around it, and the scenario uses its position to pick people for
 events. Times in the scenario count from the end of the warm-up.
 """
 
@@ -41,7 +44,9 @@ FOLLOW_GAIN = 0.5  # 1/s: speed added per meter of gap error
 ACCELERATION = 0.5  # m/s^2, the most anyone changes speed per second
 LATERAL_DRIFT = 0.5  # m, the offset's range in normal walking
 LATERAL_PERIOD = 10.0  # s between new offset targets
-LATERAL_SPEED = 0.4  # m/s, how fast anyone moves sideways
+LATERAL_SPEED = 0.4  # m/s, how fast anyone drifts sideways
+PASS_LATERAL_SPEED = 0.8  # m/s, how fast anyone steps aside to pass: a quick diagonal
+#                           step, so that a pass that starts close still clears
 PASS_AHEAD = 4.0  # m along the trail: a slower person this close ahead is passed
 PASS_BEYOND = 1.0  # m: the pass lasts until this far past them
 PASS_OFFSET = 1.0  # m to the side of the person passed
@@ -50,6 +55,11 @@ MIN_SEPARATION = 0.8  # m between centers: two radii of 0.25 m and a margin
 REPULSION = 0.5  # fraction of the overlap removed per step
 TEAM_SPAN = 30.0  # m, the leader waits when the last member is farther behind
 TEAM_RESUME = 25.0  # m, and walks on once the last member is this close
+ROBOT_ON_TRAIL = 2.5  # m from the trail's center: a robot farther away is not in the way
+ROBOT_CONTACT = 0.6  # m along the trail between centers where a person meets the robot:
+#                      its half-length of 0.35 m and a person's radius of 0.25 m
+ROBOT_PASS_TIME = 4.0  # s: the robot is passed when it would be reached this soon, so
+#                        that a member a little faster than the robot does not step aside
 OVERTAKE_BEHIND_LEADER = 1.5  # m: an overtake ends at the latest this far behind the leader
 ROUTE_END_MARGIN = 5.0  # m before the trail's end, where the leader stops
 
@@ -84,6 +94,15 @@ class Person:
         return self.id == LEADER_ID
 
 
+@dataclass(frozen=True)
+class Robot:
+    """The robot as the people see it: on the trail, and its speed along it."""
+
+    s: float  # m along the trail
+    d: float  # m to the left of the trail
+    v: float  # m/s along the trail
+
+
 @dataclass
 class Order:
     """What the scenario wants the leader to do now."""
@@ -105,6 +124,7 @@ class Team:
     _speed_target: float = 1.0
     _next_speed_change: float = 0.0
     _lateral_changes: dict = field(default_factory=dict)
+    robot: Robot | None = None  # set by step
 
     @property
     def leader(self) -> Person:
@@ -130,10 +150,11 @@ class Team:
     def last_member(self) -> Person:
         return min(self.members, key=lambda p: p.s)
 
-    def step(self, order: Order | None = None) -> None:
-        """Advance by DT. order comes from the scenario."""
+    def step(self, order: Order | None = None, robot: Robot | None = None) -> None:
+        """Advance by DT. order comes from the scenario; robot is None when unknown."""
         warming_up = self.moving_time < -1e-9  # judged at the start of the step
         self.steps += 1
+        self.robot = robot if robot is not None and abs(robot.d) <= ROBOT_ON_TRAIL else None
         if warming_up:
             return
         order = order or Order()
@@ -235,49 +256,72 @@ class Team:
                 self._lateral_changes[person.id] = self.time + LATERAL_PERIOD * \
                     self.rng.uniform(0.5, 1.5)
             target = person.lateral_target
-        step = LATERAL_SPEED * DT
+        step = (LATERAL_SPEED if passing is None else PASS_LATERAL_SPEED) * DT
         move = float(np.clip(target - person.d, -step, step))
         if self._side_blocked(person, move):
             move = 0.0
         person.d = float(np.clip(person.d + move, -MAX_OFFSET, MAX_OFFSET))
 
+    def _obstacles(self, person: Person):
+        """(s, d, v, resting, robot) of everyone else, and of the robot."""
+        for other in self.people:
+            if other is not person:
+                yield other.s, other.d, other.v, other.state == State.RESTING, False
+        if self.robot is not None:
+            yield self.robot.s, self.robot.d, self.robot.v, False, True
+
     def _side_blocked(self, person: Person, move: float) -> bool:
-        """Whether someone alongside is in the way of a sideways move."""
+        """Whether someone, or the robot, alongside is in the way of a sideways move."""
         if move == 0.0:
             return False
-        for other in self.people:
-            if other is person:
-                continue
-            beside = abs(other.s - person.s) < PASS_BEYOND
-            gap = other.d - person.d
+        for other_s, other_d, *_ in self._obstacles(person):
+            beside = abs(other_s - person.s) < PASS_BEYOND
+            gap = other_d - person.d
             if beside and np.sign(gap) == np.sign(move) and abs(gap) < PASS_OFFSET + 0.1:
                 return True
         return False
 
     def _pass_target(self, person: Person) -> float | None:
-        """The offset that passes a slower person in the way, or None."""
+        """The offset that passes the slower people, and the robot, in the way, or None.
+        Anyone passes the robot, as someone resting, once they would reach it within
+        ROBOT_PASS_TIME s, and until PASS_BEYOND m past it. With several in the way, the
+        offset clears them all on the side taken."""
         if abs(person.v) < 0.05:
             return None
         direction = np.sign(person.v)
-        for other in self.people:
-            if other is person:
-                continue
-            if not (person.is_leader or person.overtake_side or other.state == State.RESTING):
+        in_way = []  # (distance ahead, their offset)
+        for other_s, other_d, other_v, resting, robot in self._obstacles(person):
+            if not (person.is_leader or person.overtake_side or resting or robot):
                 continue  # a member stays behind the person it follows
-            ahead = (other.s - person.s) * direction
-            slower = (person.v - other.v) * direction > 0.05
+            ahead = (other_s - person.s) * direction
+            closing = (person.v - other_v) * direction
+            if robot:
+                slower = ahead < ROBOT_CONTACT or \
+                    (closing > 0.05 and ahead - ROBOT_CONTACT < ROBOT_PASS_TIME * closing)
+            else:
+                slower = closing > 0.05
             if -PASS_BEYOND < ahead < PASS_AHEAD and slower \
-                    and abs(other.d - person.d) < PASS_OFFSET + 0.1:
-                if person.overtake_side:
-                    side = person.overtake_side
-                elif person.state == State.BACKTRACKING:
-                    side = 1.0 if person.lateral_target >= 0.0 else -1.0
-                elif abs(person.d - other.d) > 0.2:
-                    side = np.sign(person.d - other.d)  # stay on the side already taken
-                else:
-                    side = -1.0 if other.d > 0.0 else 1.0  # toward the trail's center
-                return float(np.clip(other.d + side * PASS_OFFSET, -MAX_OFFSET, MAX_OFFSET))
-        return None
+                    and abs(other_d - person.d) < PASS_OFFSET + 0.1:
+                in_way.append((ahead, other_d))
+        if not in_way:
+            return None
+        offsets = [d for _, d in in_way]
+        left, right = max(offsets) + PASS_OFFSET, min(offsets) - PASS_OFFSET
+        if person.overtake_side:
+            target = left if person.overtake_side > 0 else right
+        elif person.state == State.BACKTRACKING:
+            target = left if person.lateral_target >= 0.0 else right
+        else:
+            # The shorter sideways move, keeping within MAX_OFFSET; about even, toward the
+            # trail's center. With one person in the way: the side already taken if more
+            # than 0.2 m off their line, else toward the center.
+            def cost(t):
+                return abs(t - person.d) + 10.0 * max(abs(t) - MAX_OFFSET, 0.0)
+            if abs(cost(left) - cost(right)) <= 0.4 + 1e-9:
+                target = left if abs(left) < abs(right) else right
+            else:
+                target = left if cost(left) < cost(right) else right
+        return float(np.clip(target, -MAX_OFFSET, MAX_OFFSET))
 
     def _repel(self) -> None:
         n = len(self.people)

@@ -77,12 +77,12 @@ Two findings beyond the filter:
   elevation model, and the terrain costmap makes 25 degrees lethal (ADR 0007), so cells
   ahead are lethal. Along the whole trail the slope's median is 12.8 degrees, its 99th
   percentile 26.7 and its maximum 29.7; 2.8 % of it is steeper than 25 degrees.
-- **People walk through the robot.** The cylinders have no collision and the team
-  scripts do not avoid the robot, so members walking along the trail pass through it: in
-  5 of the 9 episodes someone overlapped the robot. In one (S4, 100000) the robot was
-  creeping at 0.1 m/s for terrain while a member walked through it from behind; with the
-  member's center near the robot's, moving forward did not shrink the distance to the
-  nearest edge, so it was not a hit.
+- **People walked through the robot.** The cylinders have no collision and the team
+  scripts did not avoid the robot, so members walking along the trail passed through
+  it: in 5 of the 9 episodes someone overlapped the robot. People now step around it
+  (ADR 0012, note of 2026-12-07). Run again on 2026-12-07, the same 9 episodes with
+  `none` and with `forward` had no overlap: the closest anyone came was 0.46 m, body to
+  body, and the closest the robot drove to anyone, 0.48 m.
 
 ## Gaps
 

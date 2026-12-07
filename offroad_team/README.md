@@ -76,8 +76,9 @@ while episode.team.moving_time < 240.0:
 | Leader | A base speed per episode from 0.4 to 0.8 m/s, wandering within 10 % of it with a new target every 20 s |
 | Members | Each keeps its own gap, drawn per episode from 3 to 8 m, to the nearest person ahead who is not resting; up to 1.0 m/s; stops when nobody is ahead |
 | Speed changes | At most 0.5 m/s per second, for everyone |
-| Sideways | Drifts within 0.5 m of the trail's center, a new target every 5 to 15 s; never steps into someone alongside |
-| Passing | The leader, an overtaking member, or a member coming up on someone resting steps 1.0 m to the side of a slower person within 4 m ahead, until 1 m past them |
+| Sideways | Drifts within 0.5 m of the trail's center at 0.4 m/s, a new target every 5 to 15 s; never steps into someone, or the robot, alongside |
+| Passing | The leader, an overtaking member, or a member coming up on someone resting steps 1.0 m to the side of a slower person within 4 m ahead, at 0.8 m/s, until 1 m past them. With several in the way, the shorter way around all of them |
+| The robot | Everyone steps around it the same way, once they would reach it within 4 s, if it is within 2.5 m of the trail's center. Only the offset changes: nobody slows down or waits for the robot |
 | Repulsion | Pushes apart two people closer than 0.8 m between centers, as a last resort; in the checks below it never acted |
 | Team rule | The leader waits when the last member would be more than 30 m behind, braking early so that the span never exceeds it, and walks on below 25 m |
 | Warm-up | Nobody moves for the first 5 s (ADR 0013) |
@@ -122,6 +123,10 @@ behind the leader, as a follower in the middle of the team would.
 - `test/test_team.py`: the start layout for 10 seeds in three scenarios, the same seed
   giving the same walk, the warm-up, normal travel (speeds, offsets, gaps, distances),
   the route's end, and the team rule.
+- `test/test_robot.py`: nobody walks through a robot standing at its start, for 10
+  seeds in S1 to S7, nor into the stand-in (it drives into people itself); the stand-in
+  makes nobody step aside in normal travel; a robot off the trail is ignored; nobody
+  steps sideways into the robot alongside; the robot's speed with repeated positions.
 - `test/test_scenarios.py`: the seed split, and each event over 10 seeds: when it starts,
   who it picks, what they do, and that people pass at least 0.85 m apart; events not
   triggered when nobody fits or the robot is unknown.
@@ -139,7 +144,11 @@ name, so `test/conftest.py` gives this package's tests their own `ROS_DOMAIN_ID`
 Over 30 testing seeds per scenario, every event triggered with the stand-in robot. The
 closest two people came was 0.89 m between centers (S7), 1.0 m in S3, S4 and S6, and
 about 3 m in the others; the span from the leader to the last member stayed at or below
-29.9 m.
+29.9 m. With a robot standing at its start, everyone passed it at least 0.49 m away,
+body to body, the 1.0 m between centers less half the robot's width and a person's
+radius. With the stand-in, people's own steps never brought them closer than 0.24 m:
+members do not slow down for the robot, so when it keeps its place just ahead of a
+member and brakes, at the route's end, the member comes closer before stopping.
 
 ## Limits
 
@@ -147,6 +156,7 @@ about 3 m in the others; the span from the leader to the last member stayed at o
   checked against the terrain: where the line is off the real path, people walk on the
   sidehill.
 - Overtakes, passes and turns are rules, not a model of how people move around each
-  other.
+  other. People step around the robot but never slow down for it, so that the team's
+  progress along the trail does not depend on the method.
 - The stand-in robot in the tests holds its place in the team; a robot that falls behind
   everyone leaves S4 and S7 nothing to trigger, which the episode reports.

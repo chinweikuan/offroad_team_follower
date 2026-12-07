@@ -10,11 +10,18 @@ file, so that an ID says nothing about where its member walks. The leader starts
 START_MARGIN m plus up to START_SPREAD m from the trail's start, so that the last
 member is on the map.
 
+Each step, the robot's position goes to the scenario, and to the team as its place on
+the trail and its speed along it. The team node may take several steps with the same
+position when it catches up with the clock, so the speed is measured between new
+positions, at least ROBOT_SPEED_WINDOW s apart, and is zero once no new position has
+come for ROBOT_STILL s.
+
 The seed feeds three independent streams: the layout, the team's walking and the
 scenario's event, so that changing one scenario's draws does not change the walking.
 """
 
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -22,7 +29,7 @@ from offroad_team import scenarios
 from offroad_team.scenarios import Scenario
 from offroad_team.team import (
     GAP, LEADER_ID, LEADER_SPEED, LATERAL_DRIFT, MEMBER_IDS, ROUTE_END_MARGIN, Person,
-    Team,
+    Robot, Team,
 )
 from offroad_team.trail import Trail
 
@@ -30,6 +37,8 @@ ROBOT_BEHIND_LEADER = (10.0, 20.0)  # m
 ROBOT_CLEARANCE = 1.75  # m along the trail to the people on either side
 START_MARGIN = 5.0  # m from the trail's start to the last member
 START_SPREAD = 20.0  # m
+ROBOT_SPEED_WINDOW = 0.5  # s
+ROBOT_STILL = 1.0  # s
 # Members needed (ahead of the robot, behind it) at the start, so that the event can
 # happen: S7 overtakes the robot with two members. S6 rests someone ahead of the robot;
 # with the current ranges every layout has one, and the entry guards against changes.
@@ -51,12 +60,28 @@ class Episode:
     scenario: Scenario
     seed: int
     robot_start: RobotStart
+    _robot_track: deque = field(default_factory=deque)  # (time, s) of new positions
 
     def step(self, robot_xy: tuple[float, float] | None) -> None:
         """Advance the team by one step. robot_xy: the robot's position, if known."""
-        robot_s = None if robot_xy is None else self.trail.project(*robot_xy)[0]
-        order = self.scenario.update(self.team, robot_s)
-        self.team.step(order)
+        robot = None if robot_xy is None else self._robot(*robot_xy)
+        order = self.scenario.update(self.team, None if robot is None else robot.s)
+        self.team.step(order, robot)
+
+    def _robot(self, x: float, y: float) -> Robot:
+        s, d = self.trail.project(x, y)
+        track, now = self._robot_track, self.team.time
+        if not track or s != track[-1][1]:
+            track.append((now, s))
+        last = track[-1][0]
+        while len(track) > 2 and last - track[1][0] >= ROBOT_SPEED_WINDOW - 1e-9:
+            track.popleft()
+        then, s_then = track[0]
+        if now - last > ROBOT_STILL or last - then < 1e-9:
+            v = 0.0
+        else:
+            v = (s - s_then) / (last - then)
+        return Robot(float(s), float(d), float(v))
 
 
 def make_episode(trail: Trail, scenario: str, seed: int) -> Episode:
