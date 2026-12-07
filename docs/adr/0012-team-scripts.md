@@ -185,3 +185,32 @@ before any experiment (section 6).
   ahead of the robot when the overtake ends.
 - Members' IDs are shuffled along the file at the start, so that an ID says nothing
   about where its member walks.
+
+## Implementation note (2026-12-07)
+
+People now step around the robot. The cylinders have no collision and the scripts
+ignored the robot, so members walking along the trail passed through it: in 5 of 9
+episodes with the safety filter's test method (phase 1c). No real person walks through
+a robot.
+
+- Everyone passes the robot as they pass someone resting: 1.0 m to its side, until 1 m
+  past it. They start once they would reach it within 4 s at their speed relative to
+  it, so that a member a little faster than a robot keeping its place in the team does
+  not step aside. A robot more than 2.5 m from the trail's center is not in the way.
+  Nobody steps sideways into the robot alongside.
+- Only the offset changes. Nobody slows down or waits for the robot, so the team's
+  progress along the trail stays the same for every method, as the assumption in
+  section 8 intended; section 8 now names this one reaction. The cost: a member
+  follows its gap behind the person ahead even when the robot is just in front of it,
+  and comes within 0.24 m of a robot that brakes there.
+- Stepping aside to pass now moves at 0.8 m/s instead of the drift's 0.4 m/s. At 0.4,
+  a member starting an overtake 1.7 m behind the robot, or setting off 1.9 m behind it
+  at the start, reached it before being clear of it.
+- With several people, or the robot, in the way, the pass clears them all on the
+  shorter side. Before, the first one in the list set the offset, and an overtaking
+  member who passed a person 3.5 m ahead at 0.58 m walked into the robot 0.8 m ahead.
+  With one in the way the side is chosen as before.
+
+Over 30 testing seeds per scenario, a robot standing at its start was passed at least
+0.49 m away, body to body; the events, the people's distances to each other and the
+team's span are unchanged. The decision is unchanged.
