@@ -1,5 +1,6 @@
 // ROS wrapper around TerrainMapper: point clouds in, grid map out.
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,11 @@ public:
     p.min_relative_z = declare_parameter<double>("min_relative_z", p.min_relative_z);
     p.max_relative_z = declare_parameter<double>("max_relative_z", p.max_relative_z);
     p.self_filter_radius = declare_parameter<double>("self_filter_radius", p.self_filter_radius);
+    const std::string cell_height = declare_parameter<std::string>("cell_height", "max");
+    if (cell_height != "max" && cell_height != "mean") {
+      throw std::invalid_argument("cell_height must be max or mean, not " + cell_height);
+    }
+    p.cell_height_mean = cell_height == "mean";
     p.max_cell_age = declare_parameter<double>("max_cell_age_sec", p.max_cell_age);
     p.neighbor_cells = declare_parameter<int>("neighbor_cells", p.neighbor_cells);
     p.step_cells = declare_parameter<int>("step_cells", p.step_cells);

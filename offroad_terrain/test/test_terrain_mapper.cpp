@@ -68,6 +68,28 @@ TEST(TerrainMapper, RampSlopeMatchesItsAngle)
   EXPECT_NEAR(at(mapper, "slope", 3.5, 1.0), 20.0 * kPi / 180.0, 1.0 * kPi / 180.0);
 }
 
+TEST(TerrainMapper, MeanCellHeightIsTheCellsCenterOnARamp)
+{
+  // With every point of a cell seen, the mean is the height at the cell's center, while
+  // the highest point is half a cell of rise above it.
+  TerrainMapperParams params;
+  params.cell_height_mean = true;
+  TerrainMapper mean_mapper(params, "odom");
+  TerrainMapper max_mapper(TerrainMapperParams{}, "odom");
+  const double k = std::tan(25.0 * kPi / 180.0);
+  const auto ramp = surface([k](double x, double) {return k * x;}, 0.5, 5.0);
+  mean_mapper.update(ramp, kSensor, kRobot, 0.0);
+  max_mapper.update(ramp, kSensor, kRobot, 0.0);
+  grid_map::Position center;
+  grid_map::Index index;
+  ASSERT_TRUE(mean_mapper.map().getIndex(grid_map::Position(2.5, 0.0), index));
+  mean_mapper.map().getPosition(index, center);
+  EXPECT_NEAR(at(mean_mapper, "elevation", 2.5, 0.0), k * center.x(), 0.005);
+  EXPECT_NEAR(at(max_mapper, "elevation", 2.5, 0.0) - at(mean_mapper, "elevation", 2.5, 0.0),
+    k * 0.15 / 2.0, 0.01);
+  EXPECT_NEAR(at(mean_mapper, "slope", 2.5, 0.0), 25.0 * kPi / 180.0, 1.0 * kPi / 180.0);
+}
+
 TEST(TerrainMapper, LedgeShowsAsStep)
 {
   TerrainMapper mapper(TerrainMapperParams{}, "odom");

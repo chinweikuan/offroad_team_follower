@@ -7,8 +7,9 @@ the recorder and the monitor.
 
 The episode starts once every node is ready and ends when /episode/status says so;
 run_episodes stops the launch then, which makes the recorder save. method selects what
-drives the robot, through the safety filter (ADR 0014): none (it stands still) or forward
-(straight ahead at 0.5 m/s, to check the filter) until the baseline exists (phase 2).
+drives the robot, through the safety filter (ADR 0014): none (it stands still), forward
+(straight ahead at 0.5 m/s, to check the filter) or trail (along the trail's center line
+at 0.6 m/s, to check the terrain) until the baseline exists (phase 2).
 """
 
 from launch import LaunchDescription
@@ -20,7 +21,7 @@ from offroad_team.episode import make_episode
 from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
 
-METHODS = ('none', 'forward')
+METHODS = ('none', 'forward', 'trail')
 
 
 def include(package, name, arguments):
@@ -43,6 +44,8 @@ def launch_setup(context):
         'none': [],
         'forward': [Node(package='offroad_episode', executable='forward', output='screen',
                          parameters=[{'use_sim_time': True}])],
+        'trail': [Node(package='offroad_episode', executable='trail', output='screen',
+                       parameters=[{'use_sim_time': True, 'terrain': terrain}])],
     }
     return [
         include('offroad_worlds', 'world.launch.py', {

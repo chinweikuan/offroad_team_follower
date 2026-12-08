@@ -76,3 +76,10 @@ wheels that grip, and four corner contacts are closer to a quadruped's stance.
   when localization is added.
 - Straight-line odometry is accurate (2.09 m against 2.10 m true). The old stand-in read
   about 4 % short.
+
+## Implementation note (2026-12-08)
+
+The drive's linear acceleration is now limited to 1 m/s² (ADR 0015). Without a limit the
+drive jumped from 0 to 0.6 m/s at once when the safety filter let the robot go, and on a
+16 degree climb the stand-in tipped over backwards in 5 to 7 of 10 episodes. The
+decision is unchanged.

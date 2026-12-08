@@ -27,6 +27,10 @@ struct TerrainMapperParams
   double max_relative_z{2.5};
   // Points this close to the robot horizontally are its own body, not terrain.
   double self_filter_radius{0.45};
+  // A terrain cell's height from one scan: the highest of its points, or their mean.
+  // The highest keeps a small rock that covers part of a cell; the mean varies less when a
+  // scan covers only part of a cell on a slope.
+  bool cell_height_mean{false};
   // Cells not observed for this long are forgotten.
   double max_cell_age{10.0};
   // Cells whose points rise far above the local ground are obstacles, not terrain
@@ -36,8 +40,8 @@ struct TerrainMapperParams
   // Slope looks this many cells out for the nearest observed neighbor.
   int neighbor_cells{2};
   // Step compares a cell with the cells this close. One cell: over 0.15 m (0.21 m
-  // diagonally), a slope alone rises 0.1 m only at about 25 degrees, the lethal slope,
-  // so slopes are not counted as steps (docs/adr/0007-traversability-thresholds.md).
+  // diagonally), a smooth slope rises 0.15 m, the lethal step, only at about 35 degrees,
+  // above the 30 degree lethal slope (ADR 0015).
   int step_cells{1};
   // Drop-off detection: trace every Nth sensor ray (0 disables it).
   int drop_ray_stride{3};

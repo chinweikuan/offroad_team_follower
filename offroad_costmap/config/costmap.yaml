@@ -25,10 +25,11 @@ costmap:
       terrain_layer:
         plugin: "offroad_costmap::TerrainCostmapLayer"
         grid_map_topic: /terrain/grid_map
-        # docs/adr/0007-traversability-thresholds.md
         slope_start_deg: 10.0
-        slope_lethal_deg: 25.0
-        lethal_step_m: 0.1
+        # ADR 0015 (replacing ADR 0007's 25 degrees and 0.1 m): on 0.15 m cells a smooth
+        # slope of 25 degrees already differs by 0.1 m between diagonal neighbors.
+        slope_lethal_deg: 30.0
+        lethal_step_m: 0.15
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         inflation_radius: 0.55

@@ -31,6 +31,9 @@ simulation about 7.7 times faster (`docs/verification/large_map_rtf.md`). The li
 RGB-D links and frames are always there; `extra_sensors:=true` adds their Gazebo sensors
 and bridges their topics (`config/bridge_extra.yaml`).
 
+The drive changes speed by at most 1 m/s per second (ADR 0015): without a limit, a jump
+from 0 to 0.6 m/s on a 16 degree climb tipped the stand-in over backwards.
+
 ## Try it
 
 ```bash
