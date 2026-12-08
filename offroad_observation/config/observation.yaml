@@ -12,7 +12,11 @@ observation_costmap:
       width: 12
       height: 12
       resolution: 0.15
-      update_frequency: 10.0
+      # update_frequency counts real time, and the simulation runs about 17 times faster:
+      # at 10 Hz the costmap changed every 1.7 s of simulated time (ADR 0013, note of
+      # 2026-12-08). At 100 Hz it changes about every 0.18 s. publish_frequency counts
+      # simulated time.
+      update_frequency: 100.0
       publish_frequency: 10.0
       always_send_full_costmap: true
       # Simulated time jumps by minutes when /clock starts, which would use up any

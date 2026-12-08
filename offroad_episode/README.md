@@ -84,13 +84,28 @@ Two findings beyond the filter:
   `none` and with `forward` had no overlap: the closest anyone came was 0.46 m, body to
   body, and the closest the robot drove to anyone, 0.48 m.
 
-## Gaps
+## Delays and gaps
 
-Gazebo runs as fast as it can and does not wait for the nodes. At 25 times real time,
-10 Hz of simulated time is 250 Hz of real time, and a node that stalls for a quarter of
-a second leaves over 6 s of simulated time without observations or new commands. The
-runner reports the largest gap between rows; whether to throttle the simulation or step
-it in lockstep is decided in phase 2, when a controller's delay can be measured.
+Gazebo runs as fast as it can, about 17 times real time, and does not wait for the
+nodes: every millisecond a node spends is 17 ms of simulated time. Measured on
+2026-12-08 at full speed, with the robot driving along the trail (ADR 0013, note of
+2026-12-08):
+
+| | Before | Now |
+|---|---|---|
+| Terrain map, one camera frame | 43 ms of real time; every 0.7 s of simulated time | 3 ms; every frame, 0.1 s |
+| Costmap update | every 1.7 to 1.9 s of simulated time | every 0.18 s |
+| Age of the terrain behind the safety filter's decisions | 1.6 to 1.7 s (median), up to 2.6 s | 0.3 s (median), up to 0.6 s |
+
+The terrain map and the costmap plugin were built without optimization (no CMake build
+type), and the costmaps' update rate counts real time. Both packages now build as
+Release unless told otherwise, and the costmaps update at 100 Hz.
+
+Gaps between recorded rows remain. A node that stalls for a moment still leaves
+simulated time without observations: in 21 standing episodes on 2026-12-08, 2 had a gap
+of 6.4 and 12.7 s, both within 10 s of the start, where the terrain camera's clouds
+reached the terrain map 13 s of simulated time late. The cause is not known yet. The
+runner reports the largest gap of every episode.
 
 ## Tests
 

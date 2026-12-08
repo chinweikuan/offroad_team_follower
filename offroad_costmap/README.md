@@ -51,3 +51,9 @@ the Nav2 cost values.
 - The costmap remembers nothing outside the 12 x 12 m terrain map: cells it leaves are
   cleared.
 - The thresholds fit the four-wheel skid-steer stand-in, not Go2.
+
+## Build
+
+Built as Release unless a CMake build type is given: without optimization the Eigen
+code runs about 14 times slower, and the terrain map fell behind the simulation (ADR
+0013, note of 2026-12-08).
