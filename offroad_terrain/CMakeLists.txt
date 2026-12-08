@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.8)
 project(offroad_terrain)
 
+# Without a build type CMake adds no optimization flags, and the Eigen code here runs
+# about 14 times slower: the terrain map then fell behind the simulation (ADR 0013,
+# implementation note of 2026-12-08). Release unless a build type is given.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()

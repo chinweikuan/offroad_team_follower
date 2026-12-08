@@ -131,3 +131,32 @@ start time; then ended, with the reason. The team stands still until the start a
 counts its time from it, so the warm-up of 5 s follows the start as decided. The
 recorder saves the start time and the end, and the metrics leave out rows before the
 start and the warm-up. The decision is unchanged.
+
+## Implementation note (2026-12-08)
+
+Delays in simulated time. Gazebo runs as fast as it can, about 17 times real time, and
+does not wait for the nodes, so every millisecond a node spends is 17 ms of simulated
+time. With the safety filter driving the robot along the trail (phase 1c), the filter
+stopped for people who had walked on: the costmap it reads was 1.6 to 1.7 s old in the
+median and up to 2.6 s.
+
+Two causes, measured stage by stage:
+
+- The terrain map and the costmap plugin were built without optimization: CMake adds
+  none when no build type is given. One camera frame took 43 ms of real time in the
+  terrain map (tracing rays for drops 19 ms, reading the cloud 9 ms, sorting points into
+  cells 9 ms), so at full speed it handled one frame in seven, every 0.7 s of simulated
+  time. Built as Release it takes 3 ms and handles every frame. Both packages now
+  default to Release.
+- Nav2's costmap counts its update rate in real time: 10 Hz meant an update every 1.7 s
+  of simulated time. The costmaps now update at 100 Hz, every 0.18 s.
+
+Now the terrain behind the filter's decisions is 0.3 s old in the median and at most
+0.6 s, close to a real robot's delay, at full speed: about 20 s of real time per 245 s
+episode. Capping Gazebo's speed was measured too and not needed: settings of 10, 5 and
+2 times real time ran at 2.9, 1.7 and 1.7 times, with 4 ms physics steps.
+
+Still open: gaps between recorded rows. In 21 standing episodes, 2 had a gap of 6.4 and
+12.7 s within 10 s of the start, where the terrain camera's clouds reached the terrain
+map 13 s of simulated time late. The runner reports the largest gap of every episode;
+the cause is looked into before the main evaluation. The decision is unchanged.

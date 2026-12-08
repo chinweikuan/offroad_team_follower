@@ -56,3 +56,9 @@ ground there is seen free, or after `obstacle_max_age_sec` out of view.
 - On top of a ledge higher than 0.5 m, cells within `obstacle_ground_radius_cells` of
   the edge see the low ground and become obstacles. The ledge is impassable either way,
   but these obstacle cells are not objects.
+
+## Build
+
+Built as Release unless a CMake build type is given: without optimization the Eigen
+code runs about 14 times slower, and the terrain map fell behind the simulation (ADR
+0013, note of 2026-12-08).
