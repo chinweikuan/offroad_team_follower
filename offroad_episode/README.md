@@ -55,12 +55,14 @@ recorded as `timeout` or `crashed`, and the next one runs anyway.
 | `<out>/logs/<scenario>_<seed>.log` | Everything the launch printed |
 
 `method` selects what drives the robot, always through the safety filter (ADR 0014).
-Until the baseline exists (phase 2) there are two, neither of them a compared method:
+Until the baseline exists (phase 2) there are three test methods, none of them a
+compared method:
 
 | Method | |
 |---|---|
 | `none` | Nothing: the robot stands still, so episodes end stuck once the leader is 20 m away |
 | `forward` | Straight ahead at 0.5 m/s from the end of the warm-up, to give the filter something to stop |
+| `trail` | Along the trail's center line at 0.6 m/s (pure pursuit, 1.5 m ahead), ignoring the team, to check the terrain along the route (ADR 0015) |
 
 ## Measured with `forward`
 
@@ -74,9 +76,10 @@ Two findings beyond the filter:
 
 - **Steep trail.** In 3 episodes (S1 and S4 with seed 100000, S7 with 100001) the filter
   stopped the robot at the start. There the trail is 24 to 26 degrees steep in the
-  elevation model, and the terrain costmap makes 25 degrees lethal (ADR 0007), so cells
-  ahead are lethal. Along the whole trail the slope's median is 12.8 degrees, its 99th
-  percentile 26.7 and its maximum 29.7; 2.8 % of it is steeper than 25 degrees.
+  elevation model, and the terrain costmap made 25 degrees lethal (ADR 0007), so cells
+  ahead were lethal. Along the whole trail the slope's median is 12.8 degrees, its 99th
+  percentile 26.7 and its maximum 29.7; 2.8 % of it is steeper than 25 degrees. ADR 0015
+  raised the thresholds; the `trail` method now drives the whole route.
 - **People walked through the robot.** The cylinders have no collision and the team
   scripts did not avoid the robot, so members walking along the trail passed through
   it: in 5 of the 9 episodes someone overlapped the robot. People now step around it

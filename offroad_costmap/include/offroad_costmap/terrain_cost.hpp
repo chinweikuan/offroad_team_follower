@@ -34,8 +34,9 @@ constexpr double kRadPerDeg = 3.14159265358979323846 / 180.0;
 struct CostParams
 {
   double slope_start{10.0 * kRadPerDeg};   // rad; gentler slopes are free
-  double slope_lethal{25.0 * kRadPerDeg};  // rad; this steep or steeper is lethal
-  double lethal_step{0.1};      // m; a step this high or higher is lethal
+  // ADR 0015: 30 degrees and 0.15 m (ADR 0007's 25 degrees and 0.1 m blocked the trail).
+  double slope_lethal{30.0 * kRadPerDeg};  // rad; this steep or steeper is lethal
+  double lethal_step{0.15};     // m; a step this high or higher is lethal
 };
 
 // Throws std::invalid_argument unless 0 <= slope_start < slope_lethal and

@@ -15,9 +15,12 @@ terrain_map_node:
     max_relative_z: 2.5
     # Wheels at the corners reach 0.41 m from the center.
     self_filter_radius: 0.45
+    # A cell's height from one scan: the mean of its points (ADR 0015). The highest point
+    # jumped by up to 0.1 m on slopes when a scan saw only part of a cell.
+    cell_height: mean
     max_cell_age_sec: 10.0
-    # Steps compare adjacent cells only, so slopes under 25 degrees are not steps
-    # (docs/adr/0007-traversability-thresholds.md).
+    # Steps compare adjacent cells only, so smooth slopes under about 35 degrees stay
+    # below the 0.15 m lethal step (ADR 0015).
     step_cells: 1
     # Cells rising more than obstacle_height above the lowest point within
     # obstacle_ground_radius_cells are obstacles (people, trees), not terrain.

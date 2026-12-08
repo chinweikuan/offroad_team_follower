@@ -41,6 +41,9 @@ void TerrainMapper::update(
   map_["scan_min"].setConstant(kNaN);
   map_["scan_max"].setConstant(kNaN);
 
+  // Sum and count of each cell's points in this scan, for the mean height.
+  grid_map::Matrix sum = grid_map::Matrix::Zero(map_["scan_max"].rows(), map_["scan_max"].cols());
+  grid_map::Matrix count = sum;
   std::vector<Eigen::Vector3f> ray_ends;
   size_t finite = 0;
   for (const Eigen::Vector3f & p : points) {
@@ -67,6 +70,8 @@ void TerrainMapper::update(
     float & high = map_.at("scan_max", index);
     low = std::isnan(low) ? p.z() : std::min(low, p.z());
     high = std::isnan(high) ? p.z() : std::max(high, p.z());
+    sum(index(0), index(1)) += p.z();
+    count(index(0), index(1)) += 1.0f;
   }
 
   // Known issue #4: a person used to become a tall block of terrain. Cells that rise far
@@ -90,7 +95,7 @@ void TerrainMapper::update(
         continue;
       }
       if (!std::isnan(scan_max(r, c))) {
-        elevation(r, c) = scan_max(r, c);   // highest point of a terrain cell
+        elevation(r, c) = params_.cell_height_mean ? sum(r, c) / count(r, c) : scan_max(r, c);
         seen(r, c) = now;
         obstacle_height(r, c) = kNaN;       // seen free again: whoever stood here left
         obstacle_seen(r, c) = kNaN;

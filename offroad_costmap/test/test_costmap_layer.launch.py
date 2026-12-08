@@ -28,8 +28,8 @@ NAN = float('nan')
 # Patches of 0.9 x 0.9 m: (center x, center y, observed, slope in degrees, step, obstacle)
 PATCHES = {
     'gentle slope': (1.5, 1.5, True, 5.0, 0.0, NAN),
-    'medium slope': (1.5, -1.5, True, 17.5, 0.0, NAN),
-    'steep slope': (-1.5, 1.5, True, 30.0, 0.0, NAN),
+    'medium slope': (1.5, -1.5, True, 20.0, 0.0, NAN),
+    'steep slope': (-1.5, 1.5, True, 35.0, 0.0, NAN),
     'unseen': (-1.5, -1.5, False, NAN, 0.0, NAN),
     'hidden drop': (2.4, 0.0, False, NAN, 0.5, NAN),
     'person': (-2.4, 0.0, False, NAN, 0.0, 1.7),
@@ -37,7 +37,7 @@ PATCHES = {
 }
 EXPECTED = {
     'gentle slope': lambda cost: cost == 0,
-    'medium slope': lambda cost: 100 <= cost <= 152,  # halfway from 10 to 25 degrees: 126
+    'medium slope': lambda cost: 100 <= cost <= 152,  # halfway from 10 to 30 degrees: 126
     'steep slope': lambda cost: cost == 254,
     'unseen': lambda cost: cost == 255,  # left to Nav2, which tracks unknown space here
     'hidden drop': lambda cost: cost == 254,

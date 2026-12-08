@@ -1,6 +1,6 @@
 # 0007. Traversability thresholds for the costmap
 
-Status: Accepted
+Status: Partly superseded by 0015 (the thresholds)
 Date: 2026-12-05
 
 ## Context

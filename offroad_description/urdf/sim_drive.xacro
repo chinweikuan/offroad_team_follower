@@ -68,6 +68,11 @@
         <frame_id>odom</frame_id>
         <child_frame_id>base_footprint</child_frame_id>
         <odom_publish_frequency>30</odom_publish_frequency>
+        <!-- Speed changes at most 1 m/s per second (ADR 0015). Without a limit a jump from
+             0 to 0.6 m/s on a 16 degree climb tipped the stand-in over backwards: its
+             center of mass is 0.38 m high over a 0.44 m wheelbase. -->
+        <max_linear_acceleration>1.0</max_linear_acceleration>
+        <min_linear_acceleration>-1.0</min_linear_acceleration>
         <max_linear_velocity>1.0</max_linear_velocity>
         <min_linear_velocity>-0.5</min_linear_velocity>
         <max_angular_velocity>1.5</max_angular_velocity>
