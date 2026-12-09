@@ -16,6 +16,9 @@
 
   <xacro:property name="leg_joint_type" value="fixed"/>
   <xacro:property name="leg_collision" value="false"/>
+  <!-- 42 % of the body mass stays where it is; the rest is the ballast at axle height,
+       which puts the center of mass 0.22 m above the ground (ADR 0016). -->
+  <xacro:property name="body_mass_scale" value="0.42"/>
   <xacro:go2_robot/>
   <xacro:go2_sim_drive/>
   <xacro:go2_gz_sensors extra="$(arg extra_sensors)"/>

@@ -12,7 +12,8 @@ Robot-centric terrain map from point clouds, ported from ros2_offroad_follower.
 | `obstacle` | Highest point of a cell that rises more than 0.5 m above the local ground (a person, a tree), m |
 | `obstacle_seen` | When the obstacle was last observed, s; obstacles are forgotten after 3 s |
 
-The map is 12 x 12 m around the robot and forgets cells not seen for 10 s. Points are
+The map is 12 x 12 m around the robot and keeps a cell until it leaves the map
+(ADR 0016; `max_cell_age_sec` can set an age limit). Points are
 kept within a height band relative to the robot (`min_relative_z`, `max_relative_z`), so
 the map works at any elevation.
 
@@ -48,8 +49,10 @@ ground there is seen free, or after `obstacle_max_age_sec` out of view.
 
 - Objects lower than `obstacle_height` (0.5 m), such as a crouching person, a dog or a
   fallen log, stay terrain. The step and slope layers see them, but a moving one leaves
-  its height in the elevation until the ground there is seen again, or for up to
-  `max_cell_age_sec` (10 s) if it is not.
+  its height in the elevation until the ground there is seen again or the cell leaves
+  the map. The simulation has none.
+- With a real robot's drifting position, old cells would sit in the wrong place; the
+  simulation uses the true pose (ADR 0006).
 - Only the height above the local ground counts, not whether the robot fits underneath:
   a branch between 0.5 m and `max_relative_z` (2.5 m) above the robot is an obstacle
   even if the robot could pass below it.

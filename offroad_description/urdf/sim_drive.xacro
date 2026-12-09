@@ -51,6 +51,27 @@
     <xacro:drive_wheel name="front_right" x="${drive_wheelbase / 2}" y="${-drive_track / 2}"/>
     <xacro:drive_wheel name="rear_right" x="${-drive_wheelbase / 2}" y="${-drive_track / 2}"/>
 
+    <!-- Hidden ballast at axle height between the wheels: the body mass that
+         body_mass_scale takes away from the trunk, legs and sensors, so the total stays
+         the same. Without it the center of mass was 0.38 m high over a half track of
+         0.22 m: the stand-in tipped over backwards on a 30 degree climb and slid sideways
+         from about 32 degrees, sliding instead of tipping (ADR 0016). No collision: it
+         only moves the center of mass. Inertia of a 0.44 x 0.44 x 0.04 m slab. -->
+    <xacro:property name="ballast_mass" value="${body_mass * (1 - body_mass_scale)}"/>
+    <link name="ballast">
+      <inertial>
+        <mass value="${ballast_mass}"/>
+        <inertia ixx="${ballast_mass / 12 * (0.44**2 + 0.04**2)}" ixy="0" ixz="0"
+                 iyy="${ballast_mass / 12 * (0.44**2 + 0.04**2)}" iyz="0"
+                 izz="${ballast_mass / 12 * 2 * 0.44**2}"/>
+      </inertial>
+    </link>
+    <joint name="ballast_joint" type="fixed">
+      <origin xyz="0 0 ${drive_z}" rpy="0 0 0"/>
+      <parent link="base_link"/>
+      <child link="ballast"/>
+    </joint>
+
     <!-- DiffDrive drives both wheels on a side at the same speed. Its odometry is planar
          (no z, roll or pitch) and skids when turning, so it goes to /wheel_odom only,
          kept for later use; its TF goes to an unbridged topic. -->

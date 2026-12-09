@@ -133,3 +133,46 @@ def test_hardware_model_has_no_simulator_parts(hardware):
     legs = [j for j in hardware.iter('joint') if j.get('name').endswith(('_thigh_joint', '_calf_joint'))]
     assert len(legs) == 8
     assert all(j.get('type') == 'revolute' for j in legs)
+
+
+def mass_and_center(robot: ET.Element) -> tuple[float, np.ndarray]:
+    """Total mass and center of mass in the root link's frame."""
+    poses = link_poses(robot)
+    total, moment = 0.0, np.zeros(3)
+    for link in robot.iter('link'):
+        inertial = link.find('inertial')
+        if inertial is None:
+            continue
+        mass = float(inertial.find('mass').get('value'))
+        origin = inertial.find('origin')
+        xyz = np.array([float(v) for v in (origin.get('xyz', '0 0 0') if origin is not None
+                                           else '0 0 0').split()])
+        rotation, position = poses[link.get('name')]
+        total += mass
+        moment += mass * (position + rotation @ xyz)
+    return total, moment / total
+
+
+def test_body_mass_is_the_hardware_model_mass(hardware):
+    """go2_constants.xacro's body_mass sizes the stand-in's ballast."""
+    assert mass_and_center(hardware)[0] == pytest.approx(18.012)
+
+
+def test_the_ballast_keeps_the_total_mass(sim, hardware):
+    wheels = sum(float(link.find('inertial/mass').get('value')) for link in sim.iter('link')
+                 if link.get('name').startswith('drive_wheel_'))
+    assert mass_and_center(sim)[0] == pytest.approx(mass_and_center(hardware)[0] + wheels)
+
+
+def test_center_of_mass_is_low_enough_for_40_degrees(sim):
+    """Tipping, and sliding sideways, start where half the track or wheelbase over the
+    height of the center of mass equals the slope's tangent (ADR 0016). Go2 is rated for
+    40 degrees; 0.95 leaves room for accelerating on it."""
+    _, center = mass_and_center(sim)
+    poses = link_poses(sim)
+    wheels = np.array([poses[link.get('name')][1] for link in sim.iter('link')
+                       if link.get('name').startswith('drive_wheel_')])
+    half_track = np.abs(wheels[:, 1]).min() - abs(center[1])
+    half_wheelbase = np.abs(wheels[:, 0]).min() - abs(center[0])
+    assert min(half_track, half_wheelbase) / center[2] >= 0.95
+    assert center[2] == pytest.approx(0.22, abs=0.005)

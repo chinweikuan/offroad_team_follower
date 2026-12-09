@@ -29,7 +29,7 @@ NAN = float('nan')
 PATCHES = {
     'gentle slope': (1.5, 1.5, True, 5.0, 0.0, NAN),
     'medium slope': (1.5, -1.5, True, 20.0, 0.0, NAN),
-    'steep slope': (-1.5, 1.5, True, 35.0, 0.0, NAN),
+    'steep slope': (-1.5, 1.5, True, 40.0, 0.0, NAN),
     'unseen': (-1.5, -1.5, False, NAN, 0.0, NAN),
     'hidden drop': (2.4, 0.0, False, NAN, 0.5, NAN),
     'person': (-2.4, 0.0, False, NAN, 0.0, 1.7),
@@ -37,7 +37,7 @@ PATCHES = {
 }
 EXPECTED = {
     'gentle slope': lambda cost: cost == 0,
-    'medium slope': lambda cost: 100 <= cost <= 152,  # halfway from 10 to 30 degrees: 126
+    'medium slope': lambda cost: 80 <= cost <= 125,  # 10 of the 25 degrees from 10 to 35: 101
     'steep slope': lambda cost: cost == 254,
     'unseen': lambda cost: cost == 255,  # left to Nav2, which tracks unknown space here
     'hidden drop': lambda cost: cost == 254,

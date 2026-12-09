@@ -33,6 +33,15 @@
   <xacro:property name="leg_fixed_thigh" value="${default_thigh if leg_joint_type == 'fixed' else 0.0}" lazy_eval="true"/>
   <xacro:property name="leg_fixed_calf" value="${default_calf if leg_joint_type == 'fixed' else 0.0}" lazy_eval="true"/>
 
+  <!-- Mass of the trunk, legs and sensors (the inertial blocks in go2_robot.xacro,
+       go2_leg.xacro and sensors.xacro), and a factor on all of them. go2_sim.urdf.xacro
+       moves part of this mass into a hidden ballast low between the wheels
+       (sim_drive.xacro), keeping the total: the stand-in cannot lower its body or widen
+       its stance on a steep slope as a quadruped does, so its center of mass is low
+       instead (ADR 0016). -->
+  <xacro:property name="body_mass" value="18.012"/>
+  <xacro:property name="body_mass_scale" value="1.0"/>
+
   <!-- Four hidden drive wheels of the simulation stand-in (sim_drive.xacro), one at each
        corner. Their bottoms touch the ground: joint z = drive_radius - base_height. -->
   <xacro:property name="drive_radius" value="0.1"/>

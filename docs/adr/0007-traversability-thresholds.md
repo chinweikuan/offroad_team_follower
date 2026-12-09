@@ -1,6 +1,6 @@
 # 0007. Traversability thresholds for the costmap
 
-Status: Partly superseded by 0015 (the thresholds)
+Status: Partly superseded by 0015 (the step threshold) and 0016 (the slope threshold)
 Date: 2026-12-05
 
 ## Context

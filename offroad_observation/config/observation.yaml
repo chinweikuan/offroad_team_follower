@@ -28,9 +28,10 @@ observation_costmap:
         plugin: "offroad_costmap::TerrainCostmapLayer"
         grid_map_topic: /terrain/grid_map
         slope_start_deg: 10.0
-        # ADR 0015 (replacing ADR 0007's 25 degrees and 0.1 m): on 0.15 m cells a smooth
-        # slope of 25 degrees already differs by 0.1 m between diagonal neighbors.
-        slope_lethal_deg: 30.0
+        # ADR 0016: the stand-in holds 40 degrees, as Go2 is rated for; 35 leaves a margin
+        # (ADR 0015 had 30, ADR 0007 25). ADR 0015: on 0.15 m cells a smooth slope of 25
+        # degrees already differs by 0.1 m between diagonal neighbors, so steps are 0.15 m.
+        slope_lethal_deg: 35.0
         lethal_step_m: 0.15
 
 observation_builder:

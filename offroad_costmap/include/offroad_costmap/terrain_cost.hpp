@@ -34,8 +34,9 @@ constexpr double kRadPerDeg = 3.14159265358979323846 / 180.0;
 struct CostParams
 {
   double slope_start{10.0 * kRadPerDeg};   // rad; gentler slopes are free
-  // ADR 0015: 30 degrees and 0.15 m (ADR 0007's 25 degrees and 0.1 m blocked the trail).
-  double slope_lethal{30.0 * kRadPerDeg};  // rad; this steep or steeper is lethal
+  // ADR 0016: 35 degrees, for a stand-in that holds 40 (ADR 0015: 30; ADR 0007: 25).
+  // ADR 0015: 0.15 m (ADR 0007's 0.1 m blocked the trail).
+  double slope_lethal{35.0 * kRadPerDeg};  // rad; this steep or steeper is lethal
   double lethal_step{0.15};     // m; a step this high or higher is lethal
 };
 

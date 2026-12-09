@@ -27,14 +27,14 @@ TerrainCell ground(double slope_deg, double step = 0.0)
   return TerrainCell{true, static_cast<float>(slope_deg * kDeg), static_cast<float>(step), kNaN};
 }
 
-const CostParams kParams{};  // 10 and 30 degrees, 0.15 m
+const CostParams kParams{};  // 10 and 35 degrees, 0.15 m
 
 }  // namespace
 
 TEST(TerrainCost, DefaultsMatchTheAdr)
 {
   EXPECT_NEAR(kParams.slope_start, 10.0 * kDeg, 1e-4);
-  EXPECT_NEAR(kParams.slope_lethal, 30.0 * kDeg, 1e-4);
+  EXPECT_NEAR(kParams.slope_lethal, 35.0 * kDeg, 1e-4);
   EXPECT_DOUBLE_EQ(kParams.lethal_step, 0.15);
 }
 
@@ -47,7 +47,7 @@ TEST(TerrainCost, FlatAndGentleGroundIsFree)
 TEST(TerrainCost, CostRisesWithTheSlopeAndStaysPassable)
 {
   unsigned char previous = kFree;
-  for (double deg = 11.0; deg < 30.0; deg += 1.0) {
+  for (double deg = 11.0; deg < 35.0; deg += 1.0) {
     const auto cost = terrainCost(ground(deg), kParams);
     ASSERT_TRUE(cost.has_value());
     EXPECT_GT(*cost, previous) << deg << " degrees";
@@ -56,12 +56,13 @@ TEST(TerrainCost, CostRisesWithTheSlopeAndStaysPassable)
   }
   // Just above the start is already not free, and just below lethal is at most 252.
   EXPECT_GE(*terrainCost(ground(10.01), kParams), 1);
-  EXPECT_EQ(*terrainCost(ground(29.999), kParams), kMaxPassable);
+  EXPECT_EQ(*terrainCost(ground(34.999), kParams), kMaxPassable);
 }
 
 TEST(TerrainCost, SteepSlopesAreLethal)
 {
-  EXPECT_EQ(terrainCost(ground(30.0), kParams), kLethal);
+  // The map stores slopes as float: 35 degrees rounds to just below the threshold.
+  EXPECT_EQ(terrainCost(ground(35.01), kParams), kLethal);
   EXPECT_EQ(terrainCost(ground(40.0), kParams), kLethal);
 }
 

@@ -29,8 +29,8 @@
       </collision>
       <inertial>
         <origin xyz="0 0 0" rpy="0 0 0"/>
-        <mass value="6.5"/>
-        <inertia ixx="0.05" ixy="0.0" ixz="0.0" iyy="0.08" iyz="0.0" izz="0.10"/>
+        <mass value="${body_mass_scale * 6.5}"/>
+        <inertia ixx="${body_mass_scale * 0.05}" ixy="0.0" ixz="0.0" iyy="${body_mass_scale * 0.08}" iyz="0.0" izz="${body_mass_scale * 0.10}"/>
       </inertial>
     </link>
 

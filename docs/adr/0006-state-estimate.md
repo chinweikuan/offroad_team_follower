@@ -61,3 +61,9 @@ mostly reflect the stand-in, not Go2.
 - "Should matter little" is an assumption. Whether the comparison of methods holds
   under realistic drift (external validity) is to be checked later, for example by
   adding drift to the pose and re-running part of the evaluation.
+
+## Note (2026-12-09)
+
+The terrain map no longer forgets cells after 10 s; it keeps them until they leave the
+map, 6 m from the robot (ADR 0016). Old cells would be misplaced by a real robot's drift,
+so this rests on the true pose; with drift, the map would need an age limit again.

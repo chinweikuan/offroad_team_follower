@@ -8,14 +8,16 @@ into costs. Ported from ros2_offroad_follower, which read only slope and step.
 | Obstacle (a person, a tree), seen or not | 254, lethal |
 | Step of 0.15 m or more, including drops inferred behind an edge | 254, lethal |
 | Any other cell whose ground was not seen | left to Nav2 |
-| Slope of 30 degrees or more | 254, lethal |
-| Slope between 10 and 30 degrees | 1 to 252, rising with the slope |
+| Slope of 35 degrees or more | 254, lethal |
+| Slope between 10 and 35 degrees | 1 to 252, rising with the slope |
 | Gentler ground | 0, free |
 
 The thresholds and their reasons are in
 [ADR 0007](../docs/adr/0007-traversability-thresholds.md) and
 [ADR 0015](../docs/adr/0015-steep-trail.md), which raised them from 25 degrees and 0.1 m
-so that the robot can drive the trail's steep sidehill stretches. The layer writes the highest
+so that the robot can drive the trail's steep sidehill stretches, and
+[ADR 0016](../docs/adr/0016-go2-slope-capability.md), which raised the slope to 35
+degrees once the stand-in held 40. The layer writes the highest
 cost of its own and the layers below it, and treats 255 (no information) as no cost yet.
 
 | Part | Use |
