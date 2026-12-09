@@ -188,3 +188,20 @@ passes messages between processes on one machine through shared memory. Over UDP
 Why shared memory stalls on these messages was not looked into further. The development
 image (and with it CI) sets the variable; outside it, it has to be set by hand. The
 runner still reports the largest gap of every episode. The decision is unchanged.
+
+## Implementation note (2026-12-09, ends)
+
+Two of the ends changed with the metrics (ADR 0017):
+
+- **Leaving the map holds once the robot's center is within 1 m of the terrain's edge.**
+  It held only once the center was outside, but the wheels reach 0.44 m from it: a
+  method driving straight off the trail reached the 40 m wide strip's edge at
+  y = -19.7 m with its front wheels off the ground and tipped over first, in all 35 of
+  its episodes. With the margin, 7 of 7 ended leaving the map at y = -19.0 m, the
+  largest tilt 27.6 degrees. The trail stays within 10.7 m of the strip's center line,
+  9.3 m from the edge.
+- **The stuck end measures the leader's distance along the trail**, as the metrics do;
+  it was a straight line. On Weasel Trail the two differ by at most 0.7 m at 20 m.
+
+With `trail` over S1 and seeds 100000 to 100019 the ends are as before: 16 at the time
+limit, 4 at the route's end. The decision is unchanged.

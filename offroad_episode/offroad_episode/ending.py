@@ -6,9 +6,9 @@ Times count from the episode's start, so the warm-up is the first WARMUP seconds
     route       the leader has stopped at the end of the route           normal
     tipped      the robot tilts more than TIP_ANGLE                      failure
     stuck       the stuck metric's situation (the leader in same-direction travel, more
-                than STUCK_LEADER_DISTANCE m from the robot) holds for STUCK_TIME s,
+                than STUCK_LEADER_DISTANCE m ahead along the trail) holds for STUCK_TIME s,
                 and the robot stays within STUCK_MOVE m all along         failure
-    left map    the robot is outside the terrain                         failure
+    left map    the robot's center is within EDGE_MARGIN of the terrain's edge failure
 
 Coming close to people ends nothing; the metrics count it.
 """
@@ -25,6 +25,10 @@ TIP_ANGLE = math.radians(60.0)
 STUCK_LEADER_DISTANCE = 20.0  # m
 STUCK_TIME = 30.0  # s
 STUCK_MOVE = 0.5  # m
+# The terrain ends at its edge. The robot's wheels reach 0.44 m from its center, and it
+# brakes from 0.6 m/s in 0.18 m (ADR 0015): within 1 m it has left the map before it can
+# drive off the edge and tip over, as a robot driving straight did (ADR 0017).
+EDGE_MARGIN = 1.0  # m
 
 
 class End(IntEnum):
@@ -47,8 +51,7 @@ class Sample:
     robot_x: float
     robot_y: float
     tilt: float  # rad between the robot's up axis and the vertical
-    leader_x: float
-    leader_y: float
+    leader_ahead: float  # m along the trail from the robot to the leader (ADR 0017)
     leader_walking: bool  # same-direction travel: walking, not stopped or walking back
     leader_at_route_end: bool  # stopped at the end of the route
 
@@ -64,7 +67,8 @@ class Ending:
         """The reason to end now, with a sentence; End.NONE to go on."""
         if s.tilt > TIP_ANGLE:
             return End.TIPPED, f'the robot tilted {math.degrees(s.tilt):.0f} degrees'
-        if abs(s.robot_x) > self.half_length or abs(s.robot_y) > self.half_width:
+        if (abs(s.robot_x) > self.half_length - EDGE_MARGIN
+                or abs(s.robot_y) > self.half_width - EDGE_MARGIN):
             return End.LEFT_MAP, f'the robot left the map at ({s.robot_x:.1f}, {s.robot_y:.1f})'
         if s.time >= WARMUP + LENGTH:
             return End.TIME, f'{LENGTH:.0f} s after the warm-up'
@@ -76,8 +80,8 @@ class Ending:
         return End.NONE, ''
 
     def _stuck(self, s: Sample) -> bool:
-        distance = math.hypot(s.leader_x - s.robot_x, s.leader_y - s.robot_y)
-        if not (s.time >= WARMUP and s.leader_walking and distance > STUCK_LEADER_DISTANCE):
+        if not (s.time >= WARMUP and s.leader_walking
+                and s.leader_ahead > STUCK_LEADER_DISTANCE):
             self._still.clear()
             return False
         self._still.append((s.time, s.robot_x, s.robot_y))
