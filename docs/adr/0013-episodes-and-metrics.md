@@ -160,3 +160,31 @@ Still open: gaps between recorded rows. In 21 standing episodes, 2 had a gap of 
 12.7 s within 10 s of the start, where the terrain camera's clouds reached the terrain
 map 13 s of simulated time late. The runner reports the largest gap of every episode;
 the cause is looked into before the main evaluation. The decision is unchanged.
+
+## Implementation note (2026-12-09)
+
+The gaps between recorded rows came from the Gazebo bridge. Now and then, at any time
+but mostly in the first 10 s, the bridge stalled for about 0.3 s of real time, in a pair:
+about 1 s of simulated time and, soon after, 4 to 8 s. Gazebo ran on: its clock and the
+terrain camera's clouds kept coming on its own side, and a second bridge for the clouds
+passed them to ROS. The bridge itself dropped what arrived meanwhile, and since one
+bridge carries every topic, /clock, /odom, /tf and the clouds all stopped. The robot
+drove on its last command meanwhile, the safety filter's watchdog included, since it
+counts simulated time; in the recording, a new robot position next to a stale person's
+once showed an overlap that never happened.
+
+With the clouds in a bridge of their own, the other bridge no longer stalled, but the
+clouds' did: publishing the clouds caused it. Fast DDS, ROS 2's default middleware,
+passes messages between processes on one machine through shared memory. Over UDP only
+(`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`), with the `trail` method:
+
+| | Shared memory and UDP | UDP only |
+|---|---|---|
+| Episodes | 60 (S1, three runs of seeds 100000 to 100019) | 55 (the same 20; S1 to S7 with seeds 100001 to 100005) |
+| With a gap over 1 s | 9 (gaps of 4.1 to 8.3 s) | **0** |
+| Largest gap | 8.3 s | **0.21 s** (rows come every 0.2 s) |
+| Real time per episode, mean | 21.5 to 22.2 s | 21.1 to 21.2 s |
+
+Why shared memory stalls on these messages was not looked into further. The development
+image (and with it CI) sets the variable; outside it, it has to be set by hand. The
+runner still reports the largest gap of every episode. The decision is unchanged.

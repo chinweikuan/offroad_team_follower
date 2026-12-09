@@ -16,6 +16,13 @@ docker compose down         # stop and remove the container
 The repository is mounted at `/root/ws/src/offroad_team_follower`. Run `colcon build` from
 `/root/ws`; the build output stays inside the container.
 
+## Middleware
+
+The image sets `FASTDDS_BUILTIN_TRANSPORTS=UDPv4`: ROS 2's default middleware, Fast DDS,
+talks over local UDP instead of shared memory. With shared memory, the Gazebo bridge
+stalled now and then and the simulation ran on for seconds without any topic arriving
+(ADR 0013, note of 2026-12-09). Set the same variable when running outside this image.
+
 ## PyTorch
 
 PyTorch (CPU) lives in a virtual environment at `/opt/ml`, so it does not change the

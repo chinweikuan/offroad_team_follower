@@ -104,11 +104,11 @@ The terrain map and the costmap plugin were built without optimization (no CMake
 type), and the costmaps' update rate counts real time. Both packages now build as
 Release unless told otherwise, and the costmaps update at 100 Hz.
 
-Gaps between recorded rows remain. A node that stalls for a moment still leaves
-simulated time without observations: in 21 standing episodes on 2026-12-08, 2 had a gap
-of 6.4 and 12.7 s, both within 10 s of the start, where the terrain camera's clouds
-reached the terrain map 13 s of simulated time late. The cause is not known yet. The
-runner reports the largest gap of every episode.
+Gaps between recorded rows of 4 to 8 s of simulated time, in about one episode in six,
+came from the Gazebo bridge: publishing the terrain camera's clouds through Fast DDS's
+shared memory stalled it for about 0.3 s of real time, and every topic it bridged stopped.
+The development image now runs Fast DDS over UDP only (ADR 0013, note of 2026-12-09).
+The runner still reports the largest gap of every episode.
 
 ## Tests
 
