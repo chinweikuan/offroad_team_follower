@@ -34,8 +34,8 @@ until then, and the warm-up of 5 s follows. In the runs below, Gazebo had run 38
 | `time` | 240 s after the warm-up | normal |
 | `route` | The leader stopped at the end of the route | normal |
 | `tipped` | The robot tilts more than 60 degrees | failure |
-| `stuck` | The leader walks (same-direction travel) more than 20 m from the robot, for 30 s, and the robot stays within 0.5 m all along | failure |
-| `left_map` | The robot is outside the terrain | failure |
+| `stuck` | The leader walks (same-direction travel) more than 20 m ahead along the trail, for 30 s, and the robot stays within 0.5 m all along | failure |
+| `left_map` | The robot's center is within 1 m of the terrain's edge, before its wheels can go over it | failure |
 
 Coming close to people ends nothing; the metrics count it.
 

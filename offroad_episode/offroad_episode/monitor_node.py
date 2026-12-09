@@ -116,13 +116,13 @@ class MonitorNode(Node):
         up_z = 1.0 - 2.0 * (q.x * q.x + q.y * q.y)  # the body's z axis, vertical part
         leader = next(p for p in self.people.people if p.id == LEADER_ID)
         lx, ly = leader.position.x, leader.position.y
-        at_end = (leader.state == Person.STATE_STOPPED
-                  and self.trail.project(lx, ly)[0] >= self.route_end - 0.05)
+        leader_s = self.trail.project(lx, ly)[0]
+        at_end = leader.state == Person.STATE_STOPPED and leader_s >= self.route_end - 0.05
         return Sample(
             time=self.now() - self.status.start_time,
             robot_x=pose.position.x, robot_y=pose.position.y,
             tilt=math.acos(max(-1.0, min(1.0, up_z))),
-            leader_x=lx, leader_y=ly,
+            leader_ahead=leader_s - self.trail.project(pose.position.x, pose.position.y)[0],
             leader_walking=leader.state == Person.STATE_WALKING,
             leader_at_route_end=at_end)
 

@@ -249,10 +249,8 @@ looks at the robot's center, could hold. The filter let it go, as unseen ground 
   (1 m/s², ADR 0015): in 9 of the 35 `trail` episodes the robot-caused minimum was
   0.47 to 0.49 m, under the absolute threshold of 0.5 m. Whether the threshold, the
   filter's margin or its prediction of braking changes is open.
-- The episode's end for leaving the map should hold before the robot drives off the
-  terrain's edge, which it reaches as a tip-over now; a method that stays on the trail
-  does not reach it.
-- The episode's stuck end measures the leader's distance in a straight line, the metric
-  along the trail. On Weasel Trail they differ by at most 0.7 m at 20 m.
+- The episode's ends were aligned with these findings (ADR 0013, note of 2026-12-09):
+  leaving the map holds 1 m before the terrain's edge, and the stuck end measures the
+  leader's distance along the trail, as the metrics do.
 - The terrain the episodes ran on is given to the module (`--terrain`); the runner does
   not record it yet. S8 needs it recorded.

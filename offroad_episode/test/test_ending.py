@@ -5,7 +5,8 @@ import math
 import pytest
 
 from offroad_episode.ending import (
-    LENGTH, STUCK_LEADER_DISTANCE, STUCK_MOVE, STUCK_TIME, TIP_ANGLE, End, Ending, Sample,
+    EDGE_MARGIN, LENGTH, STUCK_LEADER_DISTANCE, STUCK_MOVE, STUCK_TIME, TIP_ANGLE, End,
+    Ending, Sample,
 )
 from offroad_episode.run_episodes import parse_seeds
 from offroad_team.team import WARMUP
@@ -13,9 +14,9 @@ from offroad_team.team import WARMUP
 DT = 0.1
 
 
-def sample(time, robot=(0.0, 0.0), leader=(15.0, 0.0), tilt=0.0, walking=True,
-           at_end=False):
-    return Sample(time, robot[0], robot[1], tilt, leader[0], leader[1], walking, at_end)
+def sample(time, robot=(0.0, 0.0), leader=15.0, tilt=0.0, walking=True, at_end=False):
+    """leader: m along the trail from the robot to the leader."""
+    return Sample(time, robot[0], robot[1], tilt, leader, walking, at_end)
 
 
 def run(ending, samples):
@@ -47,13 +48,20 @@ def test_tipped():
     assert e.update(sample(10.1, tilt=TIP_ANGLE + 0.01))[0] == End.TIPPED
 
 
-@pytest.mark.parametrize('robot', [(100.5, 0.0), (-100.5, 0.0), (0.0, 20.5), (0.0, -20.5)])
-def test_left_the_map(robot):
+@pytest.mark.parametrize('robot', [(99.5, 0.0), (-99.5, 0.0), (0.0, 19.5), (0.0, -19.5)])
+def test_left_the_map_within_the_margin_of_its_edge(robot):
+    """A robot driving straight left the 40 m wide strip at y = -19.7 m with its
+    wheels off the ground and tipped over first (ADR 0017)."""
     assert Ending(100, 20).update(sample(10.0, robot=robot))[0] == End.LEFT_MAP
 
 
+def test_inside_the_margin_is_on_the_map():
+    inside = 20.0 - EDGE_MARGIN - 0.01
+    assert Ending(100, 20).update(sample(10.0, robot=(0.0, inside)))[0] == End.NONE
+
+
 def far_leader():
-    return (STUCK_LEADER_DISTANCE + 1.0, 0.0)
+    return STUCK_LEADER_DISTANCE + 1.0
 
 
 def test_stuck_after_the_time_with_the_leader_far_and_walking():
@@ -67,7 +75,7 @@ def test_not_stuck_when_the_robot_moves():
     speed = (STUCK_MOVE + 0.1) / STUCK_TIME
     times = steps(WARMUP, WARMUP + 2 * STUCK_TIME)
     samples = [sample(t, robot=(speed * (t - WARMUP), 0.0),
-                      leader=(STUCK_LEADER_DISTANCE + 2.0 + speed * (t - WARMUP), 0.0))
+                      leader=STUCK_LEADER_DISTANCE + 2.0)
                for t in times]
     assert run(Ending(100, 20), samples)[0] == End.NONE
 
@@ -79,7 +87,7 @@ def test_standing_still_is_fine_when_the_rules_say_so(case):
         times = steps(0.0, WARMUP - DT)
     else:
         times = steps(WARMUP, WARMUP + 2 * STUCK_TIME)
-    samples = [sample(t, leader=(10.0, 0.0) if case == 'leader close' else far_leader(),
+    samples = [sample(t, leader=10.0 if case == 'leader close' else far_leader(),
                       walking=case != 'leader stopped') for t in times]
     assert run(Ending(100, 20), samples)[0] == End.NONE
 
