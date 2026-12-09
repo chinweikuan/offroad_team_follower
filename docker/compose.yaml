@@ -7,7 +7,8 @@ services:
     container_name: offroad_team_follower_dev
     stdin_open: true
     tty: true
-    # Gazebo and ROS 2 DDS use shared memory; Docker's 64 MB default is too small.
+    # Gazebo uses shared memory; Docker's 64 MB default is too small. (Fast DDS does not:
+    # the image runs it over UDP only, see the Dockerfile.)
     shm_size: 1gb
     environment:
       # No GPU passthrough on macOS: Mesa renders on the CPU (llvmpipe).
