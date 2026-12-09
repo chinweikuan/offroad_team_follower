@@ -38,6 +38,13 @@ class Episode:
     filter_cause: np.ndarray = field(  # offroad_msgs/SafetyFilter CAUSE_*, per row
         default_factory=lambda: np.zeros(0, dtype=np.uint8))
     tilt: np.ndarray = field(default_factory=lambda: np.zeros(0))  # rad from upright
+    robot_turn: np.ndarray = field(default_factory=lambda: np.zeros(0))  # rad/s, true
+
+    def segments(self) -> list[slice]:
+        """Runs of rows without a gap over GAP_LIMIT between them."""
+        cuts = np.where(np.diff(self.time) > GAP_LIMIT)[0] + 1
+        bounds = np.r_[0, cuts, len(self.time)]
+        return [slice(a, b) for a, b in zip(bounds[:-1], bounds[1:])]
 
     @property
     def weight(self) -> np.ndarray:
@@ -98,5 +105,6 @@ def load(json_path: Path, trail: Trail) -> Episode | None:
         robot_pose=pose[:, [0, 1, 5]],
         people_xy=people[:, :, :2],
         filter_cause=data['filter_cause'][rows][ok],
+        robot_turn=data['robot_twist'][rows][ok, 1],
         tilt=np.arccos(np.clip(np.cos(data['roll'][rows][ok]) * np.cos(data['pitch'][rows][ok]),
                                -1.0, 1.0)))

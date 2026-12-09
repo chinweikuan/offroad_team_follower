@@ -137,6 +137,15 @@ footprint touching the line would have failed the absolute threshold of 0 for wa
 line; counting the center crossing it could count a robot in single file that sways
 across the line.
 
+**Blocking counts only where rule 4.2 asks the robot to make way**: for a member heading
+toward the leader (moving within 45 degrees of the direction to the leader, rule 4.3)
+and for the leader walking on. The rules ask the robot to wait for a leader walking back,
+and allow it to stop and let a member not heading toward the leader walk around it, so
+these are not blocking. Counting everyone, 3 of the 4 blocking events of the `trail`
+method in S3 were the leader walking back to the robot standing still, as the rule asks,
+and passing it 1 m to its side; with the rule's cases, 1 remained, a member heading
+toward the leader.
+
 **Blocking: the person moving faster than 0.1 m/s, the robot ahead of them along their
 direction of motion, both predicted at constant velocity for 3 s, come within 1 m of each
 other, body to body, and closer than now by more than 0.05 m.** Velocities are
@@ -180,6 +189,55 @@ ahead of it while the leader walked on 25 m ahead.
 | Tip-overs | `tipped`; `max_tilt_deg` |
 | Stuck events | `stuck_events`; `stuck_s` |
 
+### Smoothness
+
+**Both come from the robot's true motion**, not the commands, as all metrics come from
+ground truth (requirements, section 5.1): what the robot did, with the acceleration
+limit, the filter and the terrain in it. A command jumping from 0 to 0.6 m/s is a burst
+of jerk in the commands but not in the motion, which the acceleration limit smooths.
+
+- **RMS jerk** is the second derivative of the true linear velocity by finite
+  differences over the rows, never across a gap between them, weighted by the time each
+  row stands for. Its noise: with the command steady at 0.6 m/s, the true speed varied
+  by 0.003 m/s (standard deviation), about 0.3 m/s³ of jerk at rows 0.1 s apart. A
+  standing robot measured at most 0.03 m/s³; a moving one at least 0.25. ADR 0013 checks
+  the noise on the baseline in phase 2 and adds a low-pass filter if it dominates.
+- **Steering reversals** are changes of the true angular velocity from above 0.1 rad/s
+  to below -0.1 or back; within 0.1 it keeps the last side. With a steady command the
+  true angular velocity varied by 0.019 rad/s, well within the threshold. None of the
+  methods run so far steers back and forth, so only the unit tests check the count.
+
+| Metric | Column |
+|---|---|
+| RMS jerk | `rms_jerk` (m/s³) |
+| Steering reversals per minute | `reversals_per_min`; `steering_reversals` |
+
+### All metrics on recorded episodes
+
+Over S1 to S7 with seeds 100001 to 100005, 35 episodes per method, every episode saved
+and without gaps:
+
+| Median [min, max] | `none` (stands) | `forward` (drives straight) | `trail` (the trail's center line) |
+|---|---|---|---|
+| End | stuck: 35 | tipped: 35 | time: 31, route: 4 |
+| In range | 0.32 | 0.91 | 0.65 |
+| Someone behind | 0.19 | 0.45 | 0.71 |
+| Correct stops | none evaluated | 0 of 1 | 6 of 12 |
+| Robot-caused minimum | never approached | 1.66 m | 0.57 m [0.47, 1.53] |
+| Robot-caused time within 1.5 m | 0 | 0 s | 172 s |
+| People interventions | 0 | 0 | 3 [0, 28] |
+| Passes between two | 0 | 0 | 0 |
+| Blocking events | 0 [0, 1] | 1 [0, 2] | 0 [0, 12] |
+| Largest tilt | 14.6° | 101.7° | 29.7° |
+| RMS jerk | 0.00 | 0.66 | 1.60 m/s³ |
+| Steering reversals | 0 | 0 | 0 |
+
+The values match what each method does. `forward` tipped over in all 35 at the strip's
+edge: the terrain is 40 m wide, and driving straight the robot left it at y = -19.7 m,
+its front wheels off the ground, before the episode's end for leaving the map, which
+looks at the robot's center, could hold. The filter let it go, as unseen ground is free
+(ADR 0007).
+
 ## Consequences
 
 - The definitions here are what the metrics mean; the requirements point to this record.
@@ -191,9 +249,9 @@ ahead of it while the leader walked on 25 m ahead.
   (1 m/s², ADR 0015): in 9 of the 35 `trail` episodes the robot-caused minimum was
   0.47 to 0.49 m, under the absolute threshold of 0.5 m. Whether the threshold, the
   filter's margin or its prediction of braking changes is open.
-- With merging, 4 of 5 S3 episodes had blocking events. The leader walking back toward
-  a robot that waits, as rule 4.2 asks, may count as blocked; this is checked when the
-  metrics are run on whole batches (phase 1d).
+- The episode's end for leaving the map should hold before the robot drives off the
+  terrain's edge, which it reaches as a tip-over now; a method that stays on the trail
+  does not reach it.
 - The episode's stuck end measures the leader's distance in a straight line, the metric
   along the trail. On Weasel Trail they differ by at most 0.7 m at 20 m.
 - The terrain the episodes ran on is given to the module (`--terrain`); the runner does

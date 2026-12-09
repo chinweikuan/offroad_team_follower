@@ -93,11 +93,11 @@ When rules conflict, resolve them in this order:
 | Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | Set after first measurements |
 | Safety | People interventions per run | Stretches of commands the shared filter slowed or stopped for a person (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | Set after first measurements |
 | Social | Passes between two team members | The robot's footprint crosses, by its own move, the line between two members less than 3 m apart, between them (ADR 0017) | Absolute | 0 |
-| Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3, with the robot's motion predicted too (ADR 0017); stretches merged within 1 s, each over 3 s counts once | Relative | No worse than baseline |
+| Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3, with the robot's motion predicted too, for whom rule 4.2 asks the robot to make way (ADR 0017); stretches merged within 1 s, each over 3 s counts once | Relative | No worse than baseline |
 | Terrain | Tip-overs | Body tilt exceeds 60° | Absolute | 0 |
 | Terrain | Stuck events | The leader is in same-direction travel and more than 20 m from the robot, but the robot moves less than 0.1 m in 10 s (ADR 0013); along the trail, stretches merged within 1 s (ADR 0017) | Relative | No worse than baseline |
-| Smoothness | RMS jerk | Second time derivative of linear velocity | Relative | Set after first measurements |
-| Smoothness | Steering reversals per minute | Sign changes of angular velocity where its magnitude exceeds 0.1 rad/s | Relative | Set after first measurements |
+| Smoothness | RMS jerk | Second time derivative of the true linear velocity (ADR 0017) | Relative | Set after first measurements |
+| Smoothness | Steering reversals per minute | Sign changes of the true angular velocity where its magnitude exceeds 0.1 rad/s (ADR 0017) | Relative | Set after first measurements |
 
 **Note 1**: a robot-caused approach is one where the robot moves toward that person faster than 0.05 m/s. A team member walking up to a stationary robot is not a violation. Distances to people are measured body to body: from the edge of the robot's footprint (0.7 × 0.52 m) to the surface of the person (a cylinder of 0.25 m radius), negative when they overlap. The robot moves toward a person when this distance shrinks with the person held where they are.
 
