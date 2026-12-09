@@ -7,10 +7,12 @@
   <maintainer email="207046563+ChinWeiKuan@users.noreply.github.com">CWK</maintainer>
   <license>MIT</license>
 
-  <!-- Plain Python, no ROS: the trail and the elevation model's trail line only. -->
+  <!-- Plain Python, no ROS: the trail, the elevation model's trail line, and the safety
+       filter's body-to-body distance (offroad_safety/safety_filter.py). -->
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>offroad_team</exec_depend>
   <exec_depend>offroad_worlds</exec_depend>
+  <exec_depend>offroad_safety</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 

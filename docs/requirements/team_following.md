@@ -89,9 +89,9 @@ When rules conflict, resolve them in this order:
 | Task | Fraction of time with at least one person behind the robot | Order by distance traveled along the route; resting people count | Relative | No worse than baseline |
 | Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping or waiting, the robot has stopped within 20 m of the leader, along the trail; from farther than 20 m, 5 s plus the time to close to 20 m at 1 m/s (ADR 0017) | Relative | No worse than baseline |
 | Safety | Minimum distance to anyone | Robot-caused approaches only (see note 1). The safety filter enforces it (see note 2) | Absolute | ≥ 0.5 m |
-| Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s (provisional) |
-| Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014) | Relative | Set after first measurements |
-| Safety | People interventions per run | Stretches of commands the shared filter slowed or stopped for a person (ADR 0014) | Relative | Set after first measurements |
+| Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1): a stretch within 1.5 m counts from the robot's first approach in it (ADR 0017). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s (provisional) |
+| Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | Set after first measurements |
+| Safety | People interventions per run | Stretches of commands the shared filter slowed or stopped for a person (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | Set after first measurements |
 | Social | Passes between two team members | The robot's path crosses the line between two members less than 3 m apart | Absolute | 0 |
 | Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3; each continuous stretch over 3 s counts once | Relative | No worse than baseline |
 | Terrain | Tip-overs | Body tilt exceeds 60° | Absolute | 0 |

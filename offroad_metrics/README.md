@@ -17,6 +17,7 @@ when the recording is missing), the time the rows cover after the warm-up
 |---|---|
 | `episode.py` | Reads an episode: rows after the warm-up, positions along the trail |
 | `task.py` | Task metrics |
+| `safety.py` | Safety metrics, with the safety filter's body-to-body distance (offroad_safety) |
 | `compute.py` | `compute_metrics`: one row per episode, as CSV |
 
 ## Metrics
@@ -28,6 +29,11 @@ when the recording is missing), the time the rows cover after the warm-up
 | Task | `someone_behind_fraction` | Fraction of the time with someone behind the robot along the trail, resting people included |
 | Task | `stops_total`, `stops_evaluated`, `stops_correct`, `correct_stop_rate` | The leader's stops; those still going at their deadline; those where the robot had stopped within 20 m by then |
 
+| Safety | `min_gap`, `min_robot_caused_gap` | m, body to body: the smallest to anyone; the smallest while the robot approached them |
+| Safety | `robot_caused_close_s` | s within 1.5 m of someone, from the robot's first approach in each such stretch |
+| Safety | `terrain_interventions`, `terrain_intervention_s` | Stretches the filter slowed or stopped for terrain, merged within 1 s; their total time |
+| Safety | `people_interventions`, `people_intervention_s` | The same for people |
+
 A failed episode's metrics cover the time until it failed. Fractions and rates are empty
 when there is nothing to measure, such as no stop to evaluate.
 
@@ -37,3 +43,6 @@ when there is nothing to measure, such as no stop to evaluate.
   of the range, a gap between rows, resting members and the leader behind the robot, a
   far robot closing in before its deadline, and stops that are not evaluated; reading a
   recording and a missing one.
+- `test/test_safety.py`: distances with the robot's heading; a robot driving up to
+  someone and a person walking up to the robot; time close counted from the robot's
+  approach within a stretch, and once for two people; interventions merged within 1 s.
