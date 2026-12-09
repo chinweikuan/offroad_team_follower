@@ -5,12 +5,13 @@ import pytest
 from conftest import person_caused_gaps, robot_gaps
 
 from offroad_team.episode import make_episode
-from offroad_team.team import DT, LATERAL_DRIFT, PASS_OFFSET, ROBOT_CONTACT, Robot
+from offroad_team.team import DT, LATERAL_DRIFT, ROBOT_CONTACT, ROBOT_PASS_OFFSET, Robot
 
 SEEDS = range(100_000, 100_010)
 SCENARIOS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7']
-# Passing at PASS_OFFSET between centers leaves 1.0 - 0.26 - 0.25 m beside the robot.
-CLEARANCE = 0.45  # m, body to body
+# Passing at ROBOT_PASS_OFFSET between centers leaves 1.1 - 0.26 - 0.25 m beside the
+# robot; the robot keeps 0.5 m (requirements, 5.2).
+CLEARANCE = 0.5  # m, body to body
 # A member does not slow down for the robot: when the robot keeps its place just ahead
 # of them and brakes, at the route's end, they come closer (0.24 m in 30 seeds).
 NO_CONTACT = 0.2  # m
@@ -60,12 +61,12 @@ def test_nobody_steps_sideways_into_the_robot_alongside(trail):
     while team.moving_time < 20.0:
         team.step()
     member = team.members[0]
-    member.d, member.lateral_target = -PASS_OFFSET + 0.05, 0.0
+    member.d, member.lateral_target = -ROBOT_PASS_OFFSET + 0.05, 0.0
     robot_s = member.s
     for _ in range(30):
         robot_s += member.v * DT
         team.step(robot=Robot(robot_s, 0.0, member.v))
-        assert member.d <= -PASS_OFFSET + 0.05 + 1e-9
+        assert member.d <= -ROBOT_PASS_OFFSET + 0.05 + 1e-9
 
 
 def test_someone_a_little_faster_does_not_tailgate_the_robot(trail):
