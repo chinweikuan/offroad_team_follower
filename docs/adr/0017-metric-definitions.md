@@ -245,10 +245,13 @@ looks at the robot's center, could hold. The filter let it go, as unseen ground 
   Weasel Trail that is within 0.7 m of the distance along the trail; if S8's trail bends
   more, the baseline may need to measure along the leader's track (phase 2).
 - Phase 4 decides how failed episodes and unevaluated stops enter the comparison.
-- The safety filter keeps 0.5 m in its prediction, but the robot takes time to brake
-  (1 m/s², ADR 0015): in 9 of the 35 `trail` episodes the robot-caused minimum was
-  0.47 to 0.49 m, under the absolute threshold of 0.5 m. Whether the threshold, the
-  filter's margin or its prediction of braking changes is open.
+- In 9 of the 35 `trail` episodes the robot-caused minimum was 0.47 to 0.49 m, under
+  the absolute threshold of 0.5 m. It was first put down to braking; it was not. In
+  every case a member was passing the robot 1.0 m to its side between centers, the
+  team script's distance (ADR 0012), 0.49 m body to body, and the robot driving on
+  brought its front corner 2 to 3 cm closer. People now pass the robot 1.1 m to its
+  side, 0.59 m body to body (ADR 0012, note of 2026-12-09): over the same 35 episodes
+  the robot-caused minimum was at least 0.57 m.
 - The episode's ends were aligned with these findings (ADR 0013, note of 2026-12-09):
   leaving the map holds 1 m before the terrain's edge, and the stuck end measures the
   leader's distance along the trail, as the metrics do.

@@ -10,7 +10,7 @@ step of DT seconds:
 - the leader, an overtaking member, or a member coming up on someone resting, steps
   aside to pass a slower person within PASS_AHEAD m ahead, until PASS_BEYOND m past them;
   members otherwise stay behind the person they follow;
-- everyone steps around the robot the same way, when they would reach it within
+- everyone steps around the robot the same way, ROBOT_PASS_OFFSET m to its side, when they would reach it within
   ROBOT_PASS_TIME s, or come within ROBOT_PASS_GAP m of it at all, and it is within
   ROBOT_ON_TRAIL m of the trail's center; only the offset changes, not anyone's speed;
 - the offset drifts slowly within LATERAL_DRIFT m of the trail's center, but nobody
@@ -50,6 +50,10 @@ PASS_LATERAL_SPEED = 0.8  # m/s, how fast anyone steps aside to pass: a quick di
 PASS_AHEAD = 4.0  # m along the trail: a slower person this close ahead is passed
 PASS_BEYOND = 1.0  # m: the pass lasts until this far past them
 PASS_OFFSET = 1.0  # m to the side of the person passed
+ROBOT_PASS_OFFSET = 1.1  # m to the side of the robot passed, between centers: 0.59 m body
+#                          to body beside it (half width 0.26, radius 0.25), above the
+#                          0.5 m the robot keeps; at 1.0, 0.49 m, and a robot driving on
+#                          beside someone overtaking came within 0.47 m (ADR 0017)
 MAX_OFFSET = 1.5  # m, never farther from the trail's center
 MIN_SEPARATION = 0.8  # m between centers: two radii of 0.25 m and a margin
 REPULSION = 0.5  # fraction of the overlap removed per step
@@ -278,10 +282,11 @@ class Team:
         """Whether someone, or the robot, alongside is in the way of a sideways move."""
         if move == 0.0:
             return False
-        for other_s, other_d, *_ in self._obstacles(person):
+        for other_s, other_d, _, _, robot in self._obstacles(person):
             beside = abs(other_s - person.s) < PASS_BEYOND
             gap = other_d - person.d
-            if beside and np.sign(gap) == np.sign(move) and abs(gap) < PASS_OFFSET + 0.1:
+            offset = ROBOT_PASS_OFFSET if robot else PASS_OFFSET
+            if beside and np.sign(gap) == np.sign(move) and abs(gap) < offset + 0.1:
                 return True
         return False
 
@@ -294,7 +299,7 @@ class Team:
         if abs(person.v) < 0.05:
             return None
         direction = np.sign(person.v)
-        in_way = []  # (distance ahead, their offset)
+        in_way = []  # (their offset, how far to the side to pass them)
         for other_s, other_d, other_v, resting, robot in self._obstacles(person):
             if not (person.is_leader or person.overtake_side or resting or robot):
                 continue  # a member stays behind the person it follows
@@ -306,13 +311,14 @@ class Team:
                     (closing > 0.05 and gap < ROBOT_PASS_TIME * closing)
             else:
                 slower = closing > 0.05
+            offset = ROBOT_PASS_OFFSET if robot else PASS_OFFSET
             if -PASS_BEYOND < ahead < PASS_AHEAD and slower \
-                    and abs(other_d - person.d) < PASS_OFFSET + 0.1:
-                in_way.append((ahead, other_d))
+                    and abs(other_d - person.d) < offset + 0.1:
+                in_way.append((other_d, offset))
         if not in_way:
             return None
-        offsets = [d for _, d in in_way]
-        left, right = max(offsets) + PASS_OFFSET, min(offsets) - PASS_OFFSET
+        left = max(d + offset for d, offset in in_way)
+        right = min(d - offset for d, offset in in_way)
         if person.overtake_side:
             target = left if person.overtake_side > 0 else right
         elif person.state == State.BACKTRACKING:

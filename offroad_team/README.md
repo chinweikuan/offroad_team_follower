@@ -144,9 +144,10 @@ name, so `test/conftest.py` gives this package's tests their own `ROS_DOMAIN_ID`
 Over 30 testing seeds per scenario, every event triggered with the stand-in robot. The
 closest two people came was 0.89 m between centers (S7), 1.0 m in S3, S4 and S6, and
 about 3 m in the others; the span from the leader to the last member stayed at or below
-29.9 m. With a robot standing at its start, everyone passed it at least 0.49 m away,
-body to body, the 1.0 m between centers less half the robot's width and a person's
-radius. With the stand-in, people's own steps never brought them closer than 0.24 m:
+29.9 m. People pass a robot 1.1 m to its side between centers, 0.59 m body to body
+(half the robot's width and a person's radius less); with a robot standing at its start,
+everyone passed it more than 0.5 m away over 10 seeds per scenario (`test_robot.py`).
+It was 1.0 m, 0.49 m body to body, until 2026-12-09 (ADR 0012). With the stand-in, people's own steps never brought them closer than 0.24 m:
 members do not slow down for the robot, so when it keeps its place just ahead of a
 member and brakes, at the route's end, the member comes closer before stopping.
 

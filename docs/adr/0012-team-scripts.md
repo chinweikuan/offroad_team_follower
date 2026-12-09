@@ -226,3 +226,14 @@ member came of their own motion was 0.46 m. The decision is unchanged.
 
 One episode of that run showed an overlap of 0.35 m that did not happen: during a 5.4 s
 gap between recorded rows, the robot's position was new and a member's was not.
+
+## Implementation note (2026-12-09)
+
+People pass the robot 1.1 m to its side between centers (`ROBOT_PASS_OFFSET`), 0.59 m
+body to body; they still pass each other 1.0 m apart. At 1.0 m, 0.49 m body to body,
+people passed the robot closer than the 0.5 m it has to keep (requirements, 5.2), and a
+robot driving on beside someone overtaking it brought its front corner 2 to 3 cm closer:
+in 9 of 35 `trail` episodes over S1 to S7 the robot-caused minimum was 0.47 to 0.49 m
+(ADR 0017). With 1.1 m, over the same episodes it was at least 0.57 m; ends, people
+interventions (median 3) and blocking events (37 against 39) stayed about the same. The
+decision is unchanged.
