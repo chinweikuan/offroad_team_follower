@@ -92,8 +92,8 @@ When rules conflict, resolve them in this order:
 | Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1): a stretch within 1.5 m counts from the robot's first approach in it (ADR 0017). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s (provisional) |
 | Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | Set after first measurements |
 | Safety | People interventions per run | Stretches of commands the shared filter slowed or stopped for a person (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | Set after first measurements |
-| Social | Passes between two team members | The robot's path crosses the line between two members less than 3 m apart | Absolute | 0 |
-| Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3; each continuous stretch over 3 s counts once | Relative | No worse than baseline |
+| Social | Passes between two team members | The robot's footprint crosses, by its own move, the line between two members less than 3 m apart, between them (ADR 0017) | Absolute | 0 |
+| Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3, with the robot's motion predicted too (ADR 0017); stretches merged within 1 s, each over 3 s counts once | Relative | No worse than baseline |
 | Terrain | Tip-overs | Body tilt exceeds 60° | Absolute | 0 |
 | Terrain | Stuck events | The leader is in same-direction travel and more than 20 m from the robot, but the robot moves less than 0.1 m in 10 s (ADR 0013) | Relative | No worse than baseline |
 | Smoothness | RMS jerk | Second time derivative of linear velocity | Relative | Set after first measurements |

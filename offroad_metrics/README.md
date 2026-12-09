@@ -18,6 +18,7 @@ when the recording is missing), the time the rows cover after the warm-up
 | `episode.py` | Reads an episode: rows after the warm-up, positions along the trail |
 | `task.py` | Task metrics |
 | `safety.py` | Safety metrics, with the safety filter's body-to-body distance (offroad_safety) |
+| `social.py` | Social metrics |
 | `compute.py` | `compute_metrics`: one row per episode, as CSV |
 
 ## Metrics
@@ -33,6 +34,8 @@ when the recording is missing), the time the rows cover after the warm-up
 | Safety | `robot_caused_close_s` | s within 1.5 m of someone, from the robot's first approach in each such stretch |
 | Safety | `terrain_interventions`, `terrain_intervention_s` | Stretches the filter slowed or stopped for terrain, merged within 1 s; their total time |
 | Safety | `people_interventions`, `people_intervention_s` | The same for people |
+| Social | `passes_between` | The whole robot crossing, by its own move, the line between two people closer than 3 m, between them |
+| Social | `blocking_events`, `blocking_s` | Stretches, merged within 1 s, longer than 3 s, in which the robot is in the way of someone walking toward it (both predicted 3 s ahead); the time blocking anyone |
 
 A failed episode's metrics cover the time until it failed. Fractions and rates are empty
 when there is nothing to measure, such as no stop to evaluate.
@@ -46,3 +49,7 @@ when there is nothing to measure, such as no stop to evaluate.
 - `test/test_safety.py`: distances with the robot's heading; a robot driving up to
   someone and a person walking up to the robot; time close counted from the robot's
   approach within a stretch, and once for two people; interventions merged within 1 s.
+- `test/test_social.py`: driving between two people, apart or outside them, in single
+  file between them, someone walking past a standing robot, cutting across between two
+  walking; standing in someone's way, walking ahead at the same speed, behind them,
+  blocking that flickers, and blocking too short to count.
