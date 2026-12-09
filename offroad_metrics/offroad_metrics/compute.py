@@ -25,6 +25,7 @@ from offroad_worlds.dem import DEFAULT, DemTerrain
 
 from offroad_metrics.episode import load
 from offroad_metrics.safety import safety_metrics
+from offroad_metrics.smoothness import smoothness_metrics
 from offroad_metrics.social import social_metrics
 from offroad_metrics.task import task_metrics
 from offroad_metrics.terrain import terrain_metrics
@@ -44,6 +45,7 @@ def episode_row(json_path: Path, trail: Trail) -> dict:
     row.update(safety_metrics(ep))
     row.update(social_metrics(ep))
     row.update(terrain_metrics(ep))
+    row.update(smoothness_metrics(ep))
     return row
 
 

@@ -8,7 +8,11 @@ was last wholly on one side, it ends wholly on the other. Walking in single file
 two people keeps the footprint across their line, so it never counts; nor does a person
 walking past a standing robot, which sweeps the line over it.
 
-Blocking: a person moving faster than MOVING, and the robot ahead of them along their
+Blocking: only where rule 4.2 asks the robot to make way: for a member heading toward
+the leader (moving within HEADING of the direction to the leader, rule 4.3) and for the
+leader walking on. A leader walking back, whom the robot is to wait for, and a member not
+heading toward the leader, for whom it may stop and let them walk around, are not
+blocked. Such a person moving faster than MOVING, and the robot ahead of them along their
 direction of motion, both predicted at constant velocity for HORIZON s, come within NEAR
 of each other, body to body, and closer than now by more than SHRINK. Walking in single
 file at the same speed does not shrink the distance and does not count, however close;
@@ -21,6 +25,7 @@ blocking flickers. A merged stretch that lasts longer than LONG counts once.
 
 import numpy as np
 from offroad_safety.safety_filter import HALF_LENGTH, HALF_WIDTH, body_gap
+from offroad_team.team import State
 
 from offroad_metrics.episode import Episode
 from offroad_metrics.safety import MERGE
@@ -32,6 +37,7 @@ MOVING = 0.1           # m/s
 LONG = 3.0             # s
 VELOCITY_WINDOW = 0.5  # s
 SHRINK = 0.05          # m over the prediction
+HEADING = np.radians(45.0)
 TAUS = np.linspace(0.0, HORIZON, 16)
 CORNERS = np.array([[HALF_LENGTH, HALF_WIDTH], [HALF_LENGTH, -HALF_WIDTH],
                     [-HALF_LENGTH, -HALF_WIDTH], [-HALF_LENGTH, HALF_WIDTH]])
@@ -95,6 +101,20 @@ def velocities(ep: Episode, xy: np.ndarray) -> np.ndarray:
     return v
 
 
+def must_make_way(ep: Episode, velocity: np.ndarray) -> np.ndarray:
+    """(rows, people): rule 4.2 asks the robot to make way for that person: the leader
+    walking on, or a member heading toward the leader."""
+    n, m = ep.people_xy.shape[:2]
+    out = np.zeros((n, m), dtype=bool)
+    out[:, ep.leader] = ep.leader_state == State.WALKING
+    to_leader = ep.people_xy[:, ep.leader:ep.leader + 1] - ep.people_xy
+    cos = np.einsum('rpi,rpi->rp', velocity, to_leader) / np.maximum(
+        np.linalg.norm(velocity, axis=2) * np.linalg.norm(to_leader, axis=2), 1e-9)
+    members = np.arange(m) != ep.leader
+    out[:, members] = cos[:, members] > np.cos(HEADING)
+    return out
+
+
 def blocking(ep: Episode) -> np.ndarray:
     """(rows, people): the robot blocks that person in that row."""
     n, m = ep.people_xy.shape[:2]
@@ -103,9 +123,12 @@ def blocking(ep: Episode) -> np.ndarray:
         return out
     pv = velocities(ep, ep.people_xy)
     rv = velocities(ep, ep.robot_pose[:, :2])
+    way = must_make_way(ep, pv)
     for k in range(n):
         for j in range(m):
             v = pv[k, j]
+            if not way[k, j]:
+                continue
             ahead = np.dot(ep.robot_pose[k, :2] - ep.people_xy[k, j], v) > 0
             if np.hypot(*v) <= MOVING or not ahead:
                 continue

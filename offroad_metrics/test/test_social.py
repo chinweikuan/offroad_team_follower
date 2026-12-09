@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from offroad_team.team import State
 
 from offroad_metrics.episode import Episode
 from offroad_metrics.social import blocking, blocking_events, passes_between, social_metrics
@@ -9,15 +10,17 @@ from offroad_metrics.social import blocking, blocking_events, passes_between, so
 DT = 0.1
 
 
-def episode(robot_xy, people, yaw=0.0):
-    """robot_xy: (rows, 2); people: list of (rows, 2) or (2,) positions."""
+def episode(robot_xy, people, yaw=0.0, leader_state=State.WALKING):
+    """robot_xy: (rows, 2); people: list of (rows, 2) or (2,) positions, the leader
+    first."""
     robot_xy = np.asarray(robot_xy, dtype=float)
     n = len(robot_xy)
     xy = np.stack([np.broadcast_to(np.asarray(p, dtype=float), (n, 2)) for p in people], axis=1)
     m = xy.shape[1]
     pose = np.column_stack([robot_xy, np.broadcast_to(yaw, n)])
     return Episode(time=np.arange(n) * DT, robot_s=robot_xy[:, 0], robot_speed=np.zeros(n),
-                   people_s=np.zeros((n, m)), people_state=np.ones((n, m), dtype=np.uint8),
+                   people_s=np.zeros((n, m)),
+                   people_state=np.full((n, m), int(leader_state), dtype=np.uint8),
                    leader=0, robot_pose=pose, people_xy=xy,
                    filter_cause=np.zeros(n, dtype=np.uint8))
 
@@ -78,6 +81,32 @@ def test_standing_in_someones_way_blocks_them():
     person = np.r_[line([start, 0.0], [stop, 0.0], rows), np.tile([stop, 0.0], (30, 1))]
     ep = episode(np.zeros((len(person), 2)), [person])
     assert len(blocking_events(ep)) == 1
+
+
+def walking_toward_standing_robot(rows=80):
+    """Someone walks at 0.6 m/s along x toward a robot standing at the origin, from
+    4.6 m to 1.2 m between centers, then stands."""
+    walk = line([-4.6, 0.0], [-1.2, 0.0], 57)
+    return np.r_[walk, np.tile([-1.2, 0.0], (rows - 57, 1))]
+
+
+def test_a_member_heading_toward_the_leader_is_blocked():
+    member = walking_toward_standing_robot()
+    ep = episode(np.zeros((80, 2)), [(30.0, 0.0), member])  # the leader far ahead
+    assert len(blocking_events(ep)) == 1
+
+
+def test_a_member_not_heading_toward_the_leader_is_not():
+    member = walking_toward_standing_robot()
+    ep = episode(np.zeros((80, 2)), [(-30.0, 0.0), member])  # the leader behind them
+    assert not blocking(ep).any()
+
+
+def test_a_leader_walking_back_to_a_waiting_robot_is_not():
+    leader = walking_toward_standing_robot()
+    ep = episode(np.zeros((80, 2)), [leader], leader_state=State.BACKTRACKING)
+    assert not blocking(ep).any()
+    assert blocking(episode(np.zeros((80, 2)), [leader])).any()  # walking on: blocked
 
 
 def test_walking_ahead_at_the_same_speed_does_not_block():

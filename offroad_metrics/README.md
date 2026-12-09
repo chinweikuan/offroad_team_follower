@@ -20,6 +20,7 @@ when the recording is missing), the time the rows cover after the warm-up
 | `safety.py` | Safety metrics, with the safety filter's body-to-body distance (offroad_safety) |
 | `social.py` | Social metrics |
 | `terrain.py` | Terrain metrics |
+| `smoothness.py` | Smoothness metrics, from the true motion |
 | `compute.py` | `compute_metrics`: one row per episode, as CSV |
 
 ## Metrics
@@ -35,9 +36,11 @@ when the recording is missing), the time the rows cover after the warm-up
 | Safety | `terrain_interventions`, `terrain_intervention_s` | Stretches the filter slowed or stopped for terrain, merged within 1 s; their total time |
 | Safety | `people_interventions`, `people_intervention_s` | The same for people |
 | Social | `passes_between` | The whole robot crossing, by its own move, the line between two people closer than 3 m, between them |
-| Social | `blocking_events`, `blocking_s` | Stretches, merged within 1 s, longer than 3 s, in which the robot is in the way of someone walking toward it (both predicted 3 s ahead); the time blocking anyone |
+| Social | `blocking_events`, `blocking_s` | Stretches, merged within 1 s, longer than 3 s, in which the robot is in the way of someone it should make way for (a member heading toward the leader, or the leader walking on; both predicted 3 s ahead); the time blocking anyone |
 | Terrain | `tipped`, `max_tilt_deg` | Tilted more than 60 degrees; the largest tilt |
 | Terrain | `stuck_events`, `stuck_s` | The leader walking more than 20 m ahead for 10 s while the robot stayed within 0.1 m; stretches merged within 1 s; the time stuck |
+| Smoothness | `rms_jerk` | m/s³, the second derivative of the true linear velocity |
+| Smoothness | `steering_reversals`, `reversals_per_min` | The true angular velocity going from above 0.1 rad/s to below -0.1 or back |
 
 A failed episode's metrics cover the time until it failed. Fractions and rates are empty
 when there is nothing to measure, such as no stop to evaluate.
@@ -53,8 +56,11 @@ when there is nothing to measure, such as no stop to evaluate.
   approach within a stretch, and once for two people; interventions merged within 1 s.
 - `test/test_social.py`: driving between two people, apart or outside them, in single
   file between them, someone walking past a standing robot, cutting across between two
-  walking; standing in someone's way, walking ahead at the same speed, behind them,
+  walking; standing in someone's way, a member heading toward the leader or not, a leader
+  walking back to a waiting robot, walking ahead at the same speed, behind them,
   blocking that flickers, and blocking too short to count.
+- `test/test_smoothness.py`: jerk of constant acceleration and of a cubic speed profile,
+  not across a gap; reversals beyond the threshold, noise around zero, per minute.
 - `test/test_terrain.py`: tipping at 60 degrees; stuck after 10 s behind a walking leader,
   not when close, the leader not walking, creeping, or the situation broken; getting
   stuck twice.
