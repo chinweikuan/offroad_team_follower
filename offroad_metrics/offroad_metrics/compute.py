@@ -27,6 +27,7 @@ from offroad_metrics.episode import load
 from offroad_metrics.safety import safety_metrics
 from offroad_metrics.social import social_metrics
 from offroad_metrics.task import task_metrics
+from offroad_metrics.terrain import terrain_metrics
 
 META = ('scenario', 'seed', 'method', 'commit', 'end', 'failure')
 
@@ -42,6 +43,7 @@ def episode_row(json_path: Path, trail: Trail) -> dict:
     row.update(task_metrics(ep))
     row.update(safety_metrics(ep))
     row.update(social_metrics(ep))
+    row.update(terrain_metrics(ep))
     return row
 
 
