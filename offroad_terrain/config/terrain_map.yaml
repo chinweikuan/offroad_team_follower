@@ -18,7 +18,10 @@ terrain_map_node:
     # A cell's height from one scan: the mean of its points (ADR 0015). The highest point
     # jumped by up to 0.1 m on slopes when a scan saw only part of a cell.
     cell_height: mean
-    max_cell_age_sec: 10.0
+    # Cells are never forgotten while in the map (ADR 0016): forgetting one beside a lethal
+    # cell recomputed its slope from fewer neighbors and let the robot drive over ground
+    # it had found too steep. Cells leave the map 6 m from the robot.
+    max_cell_age_sec: 1.0e6
     # Steps compare adjacent cells only, so smooth slopes under about 35 degrees stay
     # below the 0.15 m lethal step (ADR 0015).
     step_cells: 1

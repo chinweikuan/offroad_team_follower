@@ -13,8 +13,8 @@
         <material name="go2_dark"/>
       </visual>
       <inertial>
-        <mass value="0.01"/>
-        <inertia ixx="0.00001" ixy="0.0" ixz="0.0" iyy="0.00001" iyz="0.0" izz="0.00001"/>
+        <mass value="${body_mass_scale * 0.01}"/>
+        <inertia ixx="${body_mass_scale * 0.00001}" ixy="0.0" ixz="0.0" iyy="${body_mass_scale * 0.00001}" iyz="0.0" izz="${body_mass_scale * 0.00001}"/>
       </inertial>
     </link>
 
@@ -40,8 +40,8 @@
         </geometry>
       </collision>
       <inertial>
-        <mass value="0.83"/>
-        <inertia ixx="0.001" ixy="0.0" ixz="0.0" iyy="0.001" iyz="0.0" izz="0.001"/>
+        <mass value="${body_mass_scale * 0.83}"/>
+        <inertia ixx="${body_mass_scale * 0.001}" ixy="0.0" ixz="0.0" iyy="${body_mass_scale * 0.001}" iyz="0.0" izz="${body_mass_scale * 0.001}"/>
       </inertial>
     </link>
 
@@ -67,8 +67,8 @@
         </geometry>
       </collision>
       <inertial>
-        <mass value="0.072"/>
-        <inertia ixx="0.0001" ixy="0.0" ixz="0.0" iyy="0.0001" iyz="0.0" izz="0.0001"/>
+        <mass value="${body_mass_scale * 0.072}"/>
+        <inertia ixx="${body_mass_scale * 0.0001}" ixy="0.0" ixz="0.0" iyy="${body_mass_scale * 0.0001}" iyz="0.0" izz="${body_mass_scale * 0.0001}"/>
       </inertial>
     </link>
 

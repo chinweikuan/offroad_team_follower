@@ -1,6 +1,6 @@
 # 0015. Steep trail: thresholds, cell height and acceleration
 
-Status: Accepted
+Status: Partly superseded by 0016 (the slope threshold)
 Date: 2026-12-08
 
 ## Context
@@ -121,3 +121,11 @@ the median error fell from 1.3 to 0.5 cm and the bias from +0.7 to 0 cm.
 - The `trail` test method stays: it checks terrain changes along the whole route.
 - The delays in simulated time decide what the filter sees, so these numbers hold for
   the delays of ADR 0013's note of 2026-12-08; they are measured again if those change.
+
+## Note (2026-12-09)
+
+The stops of about 10 s did end because the terrain map forgot cells: a forgotten
+neighbor made a lethal cell's slope 22.6 degrees instead of 33.5, where the elevation
+model has about 31. ADR 0016 keeps the cells, lowers the stand-in's center of mass to
+0.22 m (it holds 40 degrees) and makes slopes lethal from 35 degrees. Tipping over
+backwards (point 3 above) came from the same high center of mass.

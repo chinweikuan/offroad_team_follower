@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- A plane tilted 25 degrees (falling toward +x), for test_slope.launch.py. Otherwise
+<!-- A plane tilted 40 degrees (falling toward +x), for test_slope.launch.py. Otherwise
      the same as flat.sdf. -->
 <sdf version="1.10">
   <world name="slope">
@@ -24,7 +24,7 @@
     </light>
 
     <model name="ground">
-      <pose>0 0 0 0 0.436332 0</pose>
+      <pose>0 0 0 0 0.698132 0</pose>
       <static>true</static>
       <link name="link">
         <collision name="collision">

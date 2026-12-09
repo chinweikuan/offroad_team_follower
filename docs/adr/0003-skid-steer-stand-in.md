@@ -83,3 +83,12 @@ The drive's linear acceleration is now limited to 1 m/s² (ADR 0015). Without a 
 drive jumped from 0 to 0.6 m/s at once when the safety filter let the robot go, and on a
 16 degree climb the stand-in tipped over backwards in 5 to 7 of 10 episodes. The
 decision is unchanged.
+
+## Implementation note (2026-12-09)
+
+The sliding above 30 degrees is explained (ADR 0016): not friction but the center of
+mass, 0.38 m high over a half track and wheelbase of 0.22 m. Where that ratio falls below
+the slope's tangent the stand-in tips over or, holding fully being impossible without
+tipping, slides. Most of the body's mass is now a hidden ballast at axle height, which
+puts the center of mass at 0.22 m; the stand-in holds and drives 40 degree slopes in
+every direction. The decision is unchanged.

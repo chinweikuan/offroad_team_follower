@@ -27,7 +27,7 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0004 | [Real terrain: Weasel Trail, Hubbard Brook](0004-real-terrain.md) | Accepted |
 | 0005 | [Start the robot flat on the ground](0005-spawn-flat-on-the-ground.md) | Accepted |
 | 0006 | [True pose as the state estimate](0006-state-estimate.md) | Accepted |
-| 0007 | [Traversability thresholds for the costmap](0007-traversability-thresholds.md) | Partly superseded by 0015 |
+| 0007 | [Traversability thresholds for the costmap](0007-traversability-thresholds.md) | Partly superseded by 0015 and 0016 |
 | 0008 | [Velocity commands through a shared safety filter](0008-action-space.md) | Accepted |
 | 0009 | [People perception: a geometric detector with a noise model](0009-people-perception.md) | Accepted |
 | 0010 | [Terrain in the observation: a coarse costmap around the robot](0010-terrain-observation.md) | Accepted |
@@ -35,4 +35,5 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0012 | [Team scripts: kinematic walkers along the trail](0012-team-scripts.md) | Accepted |
 | 0013 | [Episodes and metrics: a fresh start per episode, metrics computed offline](0013-episodes-and-metrics.md) | Accepted |
 | 0014 | [Safety filter: terrain and nearby people, interventions counted by cause](0014-safety-filter.md) | Accepted |
-| 0015 | [Steep trail: thresholds, cell height and acceleration](0015-steep-trail.md) | Accepted |
+| 0015 | [Steep trail: thresholds, cell height and acceleration](0015-steep-trail.md) | Partly superseded by 0016 |
+| 0016 | [Go2's slope capability: a low center of mass, 35 degrees and terrain memory](0016-go2-slope-capability.md) | Accepted |
