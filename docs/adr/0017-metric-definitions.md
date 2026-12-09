@@ -161,6 +161,25 @@ The total time of blocking is reported too.
 | Passes between two people closer than 3 m | `passes_between` |
 | Blocking longer than 3 s | `blocking_events`; `blocking_s`, the time blocking anyone |
 
+### Terrain
+
+**Tipping over is a tilt over 60 degrees**, the angle between the body's up axis and the
+vertical, as the episode's end (ADR 0013). A tipped episode ends there, so it counts at
+most once; the largest tilt is reported too.
+
+**Stuck: the leader walking and more than 20 m ahead along the trail has held for 10 s,
+and the robot has stayed within 0.1 m of where it was then all along.** It is the
+episode's stuck end (offroad_episode, `ending.py`) with the metric's 10 s and 0.1 m
+instead of 30 s and 0.5 m. Stretches stuck are merged within 1 s, as interventions, and
+each counts once; the time stuck is reported too. Over the 35 `trail` episodes, 4 of the
+5 S6 episodes had one: the safety filter held the robot 0.6 m behind the member resting
+ahead of it while the leader walked on 25 m ahead.
+
+| Metric | Column |
+|---|---|
+| Tip-overs | `tipped`; `max_tilt_deg` |
+| Stuck events | `stuck_events`; `stuck_s` |
+
 ## Consequences
 
 - The definitions here are what the metrics mean; the requirements point to this record.
@@ -175,5 +194,7 @@ The total time of blocking is reported too.
 - With merging, 4 of 5 S3 episodes had blocking events. The leader walking back toward
   a robot that waits, as rule 4.2 asks, may count as blocked; this is checked when the
   metrics are run on whole batches (phase 1d).
+- The episode's stuck end measures the leader's distance in a straight line, the metric
+  along the trail. On Weasel Trail they differ by at most 0.7 m at 20 m.
 - The terrain the episodes ran on is given to the module (`--terrain`); the runner does
   not record it yet. S8 needs it recorded.

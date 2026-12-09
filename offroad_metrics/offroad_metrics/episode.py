@@ -37,6 +37,7 @@ class Episode:
     people_xy: np.ndarray = field(default_factory=lambda: np.zeros((0, 0, 2)))
     filter_cause: np.ndarray = field(  # offroad_msgs/SafetyFilter CAUSE_*, per row
         default_factory=lambda: np.zeros(0, dtype=np.uint8))
+    tilt: np.ndarray = field(default_factory=lambda: np.zeros(0))  # rad from upright
 
     @property
     def weight(self) -> np.ndarray:
@@ -96,4 +97,6 @@ def load(json_path: Path, trail: Trail) -> Episode | None:
         meta=meta,
         robot_pose=pose[:, [0, 1, 5]],
         people_xy=people[:, :, :2],
-        filter_cause=data['filter_cause'][rows][ok])
+        filter_cause=data['filter_cause'][rows][ok],
+        tilt=np.arccos(np.clip(np.cos(data['roll'][rows][ok]) * np.cos(data['pitch'][rows][ok]),
+                               -1.0, 1.0)))

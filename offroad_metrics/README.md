@@ -19,6 +19,7 @@ when the recording is missing), the time the rows cover after the warm-up
 | `task.py` | Task metrics |
 | `safety.py` | Safety metrics, with the safety filter's body-to-body distance (offroad_safety) |
 | `social.py` | Social metrics |
+| `terrain.py` | Terrain metrics |
 | `compute.py` | `compute_metrics`: one row per episode, as CSV |
 
 ## Metrics
@@ -29,13 +30,14 @@ when the recording is missing), the time the rows cover after the warm-up
 | Task | `in_range_fraction` | Fraction of it 10 to 20 m from the leader, along the trail |
 | Task | `someone_behind_fraction` | Fraction of the time with someone behind the robot along the trail, resting people included |
 | Task | `stops_total`, `stops_evaluated`, `stops_correct`, `correct_stop_rate` | The leader's stops; those still going at their deadline; those where the robot had stopped within 20 m by then |
-
 | Safety | `min_gap`, `min_robot_caused_gap` | m, body to body: the smallest to anyone; the smallest while the robot approached them |
 | Safety | `robot_caused_close_s` | s within 1.5 m of someone, from the robot's first approach in each such stretch |
 | Safety | `terrain_interventions`, `terrain_intervention_s` | Stretches the filter slowed or stopped for terrain, merged within 1 s; their total time |
 | Safety | `people_interventions`, `people_intervention_s` | The same for people |
 | Social | `passes_between` | The whole robot crossing, by its own move, the line between two people closer than 3 m, between them |
 | Social | `blocking_events`, `blocking_s` | Stretches, merged within 1 s, longer than 3 s, in which the robot is in the way of someone walking toward it (both predicted 3 s ahead); the time blocking anyone |
+| Terrain | `tipped`, `max_tilt_deg` | Tilted more than 60 degrees; the largest tilt |
+| Terrain | `stuck_events`, `stuck_s` | The leader walking more than 20 m ahead for 10 s while the robot stayed within 0.1 m; stretches merged within 1 s; the time stuck |
 
 A failed episode's metrics cover the time until it failed. Fractions and rates are empty
 when there is nothing to measure, such as no stop to evaluate.
@@ -53,3 +55,6 @@ when there is nothing to measure, such as no stop to evaluate.
   file between them, someone walking past a standing robot, cutting across between two
   walking; standing in someone's way, walking ahead at the same speed, behind them,
   blocking that flickers, and blocking too short to count.
+- `test/test_terrain.py`: tipping at 60 degrees; stuck after 10 s behind a walking leader,
+  not when close, the leader not walking, creeping, or the situation broken; getting
+  stuck twice.

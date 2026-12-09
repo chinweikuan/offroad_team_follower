@@ -95,7 +95,7 @@ When rules conflict, resolve them in this order:
 | Social | Passes between two team members | The robot's footprint crosses, by its own move, the line between two members less than 3 m apart, between them (ADR 0017) | Absolute | 0 |
 | Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3, with the robot's motion predicted too (ADR 0017); stretches merged within 1 s, each over 3 s counts once | Relative | No worse than baseline |
 | Terrain | Tip-overs | Body tilt exceeds 60° | Absolute | 0 |
-| Terrain | Stuck events | The leader is in same-direction travel and more than 20 m from the robot, but the robot moves less than 0.1 m in 10 s (ADR 0013) | Relative | No worse than baseline |
+| Terrain | Stuck events | The leader is in same-direction travel and more than 20 m from the robot, but the robot moves less than 0.1 m in 10 s (ADR 0013); along the trail, stretches merged within 1 s (ADR 0017) | Relative | No worse than baseline |
 | Smoothness | RMS jerk | Second time derivative of linear velocity | Relative | Set after first measurements |
 | Smoothness | Steering reversals per minute | Sign changes of angular velocity where its magnitude exceeds 0.1 rad/s | Relative | Set after first measurements |
 
