@@ -8,6 +8,12 @@ FROM ros:jazzy-perception
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# Fast DDS (ROS 2's default middleware) over local UDP only, without shared memory. With
+# shared memory, the bridge publishing the terrain camera's clouds stalled for about 0.3 s
+# of real time now and then, and every topic it bridged, /clock included, stopped for
+# 4 to 8 s of simulated time (ADR 0013, note of 2026-12-09).
+ENV FASTDDS_BUILTIN_TRANSPORTS=UDPv4
+
 # ros-jazzy-ros-gz pulls in Gazebo Harmonic through the ROS gz-*-vendor packages, so the
 # separate packages.osrfoundation.org repository is not needed.
 # mesa-utils and xvfb provide software OpenGL and a virtual display for camera sensors.
