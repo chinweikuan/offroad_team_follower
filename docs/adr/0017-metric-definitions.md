@@ -120,6 +120,47 @@ cause is reported too, which does not.
 | Terrain interventions | `terrain_interventions`, `terrain_intervention_s` |
 | People interventions | `people_interventions`, `people_intervention_s` |
 
+### Social
+
+Everyone is a team member here, the leader included: rule 4.2 forbids blocking anyone's
+path.
+
+**Passing between two people closer than 3 m: the robot's whole footprint goes from one
+side of the line through them to the other, crossing it between them, by its own
+move.** With the two held where they were when the robot was last wholly on one side, it
+has to end wholly on the other, so a person walking past a standing robot, which sweeps
+their line over it, does not count. Over 35 `trail` episodes, the robot's center never
+crossed such a line, but its footprint touched one 12 times: each time the two were
+2.8 to 3.0 m apart in single file with the robot between them, which is the middle of
+the team the rules ask for, or one walked past the standing robot. Counting the
+footprint touching the line would have failed the absolute threshold of 0 for walking in
+line; counting the center crossing it could count a robot in single file that sways
+across the line.
+
+**Blocking: the person moving faster than 0.1 m/s, the robot ahead of them along their
+direction of motion, both predicted at constant velocity for 3 s, come within 1 m of each
+other, body to body, and closer than now by more than 0.05 m.** Velocities are
+differences of positions 0.5 s apart. The requirements' "within 1 m of the predicted
+path" taken with the robot where it is counted the last member walking behind the robot
+at nearly its speed as blocked for 192 s (S1, seed 100001), and anyone within
+1 m behind the robot as blocked too; that is walking in single file, or being close,
+which the safety metrics measure. Predicting both, the distance of people walking in
+single file at the same speed does not shrink, however close; a robot standing or slower
+in someone's way does. The center distance instead of body to body would need the two
+nearly touching (0 events in 35 episodes).
+
+**Stretches of blocking someone are merged when at most 1 s apart, as interventions
+are, and a merged stretch longer than 3 s counts once.** A member walking behind the
+robot speeds up and falls back as it keeps its own gap, so the blocking flickers: in S1,
+seed 100001, 194 stretches of 0.1 to 0.4 s over 40 s, none longer than 3 s. Over the 35
+episodes, unmerged stretches gave 3 events, merged within 0.5 or 1 s 39, within 2 s 28.
+The total time of blocking is reported too.
+
+| Metric | Column |
+|---|---|
+| Passes between two people closer than 3 m | `passes_between` |
+| Blocking longer than 3 s | `blocking_events`; `blocking_s`, the time blocking anyone |
+
 ## Consequences
 
 - The definitions here are what the metrics mean; the requirements point to this record.
@@ -131,5 +172,8 @@ cause is reported too, which does not.
   (1 m/s², ADR 0015): in 9 of the 35 `trail` episodes the robot-caused minimum was
   0.47 to 0.49 m, under the absolute threshold of 0.5 m. Whether the threshold, the
   filter's margin or its prediction of braking changes is open.
+- With merging, 4 of 5 S3 episodes had blocking events. The leader walking back toward
+  a robot that waits, as rule 4.2 asks, may count as blocked; this is checked when the
+  metrics are run on whole batches (phase 1d).
 - The terrain the episodes ran on is given to the module (`--terrain`); the runner does
   not record it yet. S8 needs it recorded.
