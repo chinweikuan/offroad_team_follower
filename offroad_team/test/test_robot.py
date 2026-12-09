@@ -5,7 +5,7 @@ import pytest
 from conftest import person_caused_gaps, robot_gaps
 
 from offroad_team.episode import make_episode
-from offroad_team.team import DT, LATERAL_DRIFT, PASS_OFFSET, Robot
+from offroad_team.team import DT, LATERAL_DRIFT, PASS_OFFSET, ROBOT_CONTACT, Robot
 
 SEEDS = range(100_000, 100_010)
 SCENARIOS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7']
@@ -66,6 +66,30 @@ def test_nobody_steps_sideways_into_the_robot_alongside(trail):
         robot_s += member.v * DT
         team.step(robot=Robot(robot_s, 0.0, member.v))
         assert member.d <= -PASS_OFFSET + 0.05 + 1e-9
+
+
+def test_someone_a_little_faster_does_not_tailgate_the_robot(trail):
+    """A member 0.04 m/s faster than the robot ahead would reach it only within
+    ROBOT_PASS_TIME once almost touching; they pass it from ROBOT_PASS_GAP instead
+    (seed 100017 of the trail method came within 0.02 m)."""
+    episode = make_episode(trail, 'S1', 100_000)
+    team = episode.team
+    while team.moving_time < 20.0:
+        team.step()
+    member = team.members[0]
+    member.d = 0.0
+    robot_s = member.s + ROBOT_CONTACT + 0.8  # 0.8 m behind it, body to body
+    gaps = []
+    for _ in range(int(60.0 / DT)):
+        v = max(member.v - 0.04, 0.0)
+        robot_s += v * DT
+        team.step(robot=Robot(robot_s, 0.0, v))
+        along = abs(robot_s - member.s) - 0.35
+        across = abs(member.d) - 0.26
+        gaps.append(np.hypot(max(along, 0.0), max(across, 0.0))
+                    + min(max(along, across), 0.0) - 0.25)
+    assert member.s > robot_s  # they did pass it
+    assert min(gaps) > CLEARANCE - 0.15
 
 
 def test_the_robot_speed_is_averaged_over_repeated_positions(trail):

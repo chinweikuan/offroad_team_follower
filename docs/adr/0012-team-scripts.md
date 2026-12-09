@@ -214,3 +214,15 @@ a robot.
 Over 30 testing seeds per scenario, a robot standing at its start was passed at least
 0.49 m away, body to body; the events, the people's distances to each other and the
 team's span are unchanged. The decision is unchanged.
+
+## Implementation note (2026-12-09)
+
+People also pass the robot once they are gaining on it at all within 0.5 m, body to body
+(`ROBOT_PASS_GAP`). With the 4 s rule alone, a member 0.04 m/s faster than the robot
+ahead started only about 0.16 m behind it: with the `trail` method over S1, seeds 100000
+to 100019, members came within 0.02 to 0.36 m of it in 6 episodes, and in a second run
+of the same seeds within -0.41 m (overlapping) in one. With the new rule the closest any
+member came of their own motion was 0.46 m. The decision is unchanged.
+
+One episode of that run showed an overlap of 0.35 m that did not happen: during a 5.4 s
+gap between recorded rows, the robot's position was new and a member's was not.
