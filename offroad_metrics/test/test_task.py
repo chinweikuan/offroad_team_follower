@@ -150,7 +150,8 @@ def write_recording(tmp_path, name, saved=True, start=10.0, rows=200):
     people[:, 1, 0] = -3.0   # a member behind
     np.savez(tmp_path / f'{name}.npz', time=time, episode_start=start, robot_pose=pose,
              robot_twist=np.zeros((n, 2)), people_xyz=people, people_ids=np.array([0, 1]),
-             people_state=np.full((n, 2), int(W), dtype=np.uint8))
+             people_state=np.full((n, 2), int(W), dtype=np.uint8),
+             filter_cause=np.zeros(n, dtype=np.uint8))
 
 
 def test_episode_rows_from_recordings(tmp_path):

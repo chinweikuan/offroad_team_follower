@@ -24,6 +24,7 @@ from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
 
 from offroad_metrics.episode import load
+from offroad_metrics.safety import safety_metrics
 from offroad_metrics.task import task_metrics
 
 META = ('scenario', 'seed', 'method', 'commit', 'end', 'failure')
@@ -38,6 +39,7 @@ def episode_row(json_path: Path, trail: Trail) -> dict:
         return row
     row.update(status='ok', duration_s=round(ep.duration, 2), gaps=ep.gaps)
     row.update(task_metrics(ep))
+    row.update(safety_metrics(ep))
     return row
 
 

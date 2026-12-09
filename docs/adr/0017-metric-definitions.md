@@ -82,6 +82,44 @@ recordings, so the 0.05 m/s threshold has margin.
 | At least one person behind the robot | `someone_behind_fraction` |
 | Correct stops | `correct_stop_rate`: `stops_correct` of `stops_evaluated`, of `stops_total` |
 
+### Safety
+
+**Distances to people use the safety filter's own function** (offroad_safety,
+`body_gap`): from the robot's footprint of 0.7 x 0.52 m, turned to its recorded heading,
+to the surface of the person's cylinder. The metrics and the filter measure the same
+thing. Everyone counts, the leader included.
+
+**The robot approaches someone** in a row when, with that person held where they were in
+the row before, the robot's own move since then shrank the distance faster than
+0.05 m/s (requirements, note 1). The minimum distance is over the rows where the robot
+approaches that person.
+
+**Time closer than 1.5 m counts a stretch within 1.5 m of someone from the first row in
+which the robot approached them to the stretch's end.** Counting row by row would leave
+out a robot that drives up to someone and stands there, which is what the metric is
+about. Counting a stretch only when the robot approached in its first row, as first
+decided, missed the `trail` method following a member within 1.5 m for 240 s
+(S2, seed 100004): they came within 1.5 m in the first row after the warm-up with both
+nearly standing, and the robot then closed in in 2173 of the rows. From the first
+approach on, a robot that drives up and stands counts, a person who walks up to a robot
+that does not move does not, and a robot that closes in on someone who came up to it
+counts from then. A row counts once however many people are close.
+
+**Interventions are stretches of rows with the cause, merged when at most 1.0 s apart**,
+the filter's prediction horizon (ADR 0014): let go for less than that, it is still the
+same situation. Unmerged, people interventions flicker as the filter slows, lets go and
+slows again behind someone: over 35 `trail` episodes, 2096 stretches unmerged, 535
+merged within 0.5 s, 239 within 1 s and 116 within 2 s; terrain interventions were 28
+however merged. The count still depends on the merging, so the total time with each
+cause is reported too, which does not.
+
+| Metric | Column |
+|---|---|
+| Minimum distance, robot-caused | `min_robot_caused_gap`; `min_gap` over everything, for reference |
+| Time closer than 1.5 m, robot-caused | `robot_caused_close_s`; runs without people interventions are those with `people_interventions` 0 |
+| Terrain interventions | `terrain_interventions`, `terrain_intervention_s` |
+| People interventions | `people_interventions`, `people_intervention_s` |
+
 ## Consequences
 
 - The definitions here are what the metrics mean; the requirements point to this record.
@@ -89,5 +127,9 @@ recordings, so the 0.05 m/s threshold has margin.
   Weasel Trail that is within 0.7 m of the distance along the trail; if S8's trail bends
   more, the baseline may need to measure along the leader's track (phase 2).
 - Phase 4 decides how failed episodes and unevaluated stops enter the comparison.
+- The safety filter keeps 0.5 m in its prediction, but the robot takes time to brake
+  (1 m/s², ADR 0015): in 9 of the 35 `trail` episodes the robot-caused minimum was
+  0.47 to 0.49 m, under the absolute threshold of 0.5 m. Whether the threshold, the
+  filter's margin or its prediction of braking changes is open.
 - The terrain the episodes ran on is given to the module (`--terrain`); the runner does
   not record it yet. S8 needs it recorded.

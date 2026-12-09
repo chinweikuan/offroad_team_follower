@@ -32,6 +32,11 @@ class Episode:
     people_state: np.ndarray    # (rows, people) offroad_msgs/Person STATE_*
     leader: int                 # the leader's column
     meta: dict = field(default_factory=dict)  # the runner's .json
+    # World coordinates, for distances between bodies (safety and social metrics).
+    robot_pose: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))  # x, y, yaw
+    people_xy: np.ndarray = field(default_factory=lambda: np.zeros((0, 0, 2)))
+    filter_cause: np.ndarray = field(  # offroad_msgs/SafetyFilter CAUSE_*, per row
+        default_factory=lambda: np.zeros(0, dtype=np.uint8))
 
     @property
     def weight(self) -> np.ndarray:
@@ -88,4 +93,7 @@ def load(json_path: Path, trail: Trail) -> Episode | None:
         if len(pose) else np.zeros((0, len(ids))),
         people_state=data['people_state'][rows][ok],
         leader=ids.index(LEADER_ID),
-        meta=meta)
+        meta=meta,
+        robot_pose=pose[:, [0, 1, 5]],
+        people_xy=people[:, :, :2],
+        filter_cause=data['filter_cause'][rows][ok])
