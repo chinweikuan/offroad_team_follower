@@ -78,7 +78,7 @@ while episode.team.moving_time < 240.0:
 | Speed changes | At most 0.5 m/s per second, for everyone |
 | Sideways | Drifts within 0.5 m of the trail's center at 0.4 m/s, a new target every 5 to 15 s; never steps into someone, or the robot, alongside |
 | Passing | The leader, an overtaking member, or a member coming up on someone resting steps 1.0 m to the side of a slower person within 4 m ahead, at 0.8 m/s, until 1 m past them. With several in the way, the shorter way around all of them |
-| The robot | Everyone steps around it the same way, once they would reach it within 4 s, if it is within 2.5 m of the trail's center. Only the offset changes: nobody slows down or waits for the robot |
+| The robot | Everyone steps around it the same way, once they would reach it within 4 s or are gaining on it within 0.5 m, if it is within 2.5 m of the trail's center. Only the offset changes: nobody slows down or waits for the robot |
 | Repulsion | Pushes apart two people closer than 0.8 m between centers, as a last resort; in the checks below it never acted |
 | Team rule | The leader waits when the last member would be more than 30 m behind, braking early so that the span never exceeds it, and walks on below 25 m |
 | Warm-up | Nobody moves for the first 5 s (ADR 0013) |

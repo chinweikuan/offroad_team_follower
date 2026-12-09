@@ -11,8 +11,8 @@ step of DT seconds:
   aside to pass a slower person within PASS_AHEAD m ahead, until PASS_BEYOND m past them;
   members otherwise stay behind the person they follow;
 - everyone steps around the robot the same way, when they would reach it within
-  ROBOT_PASS_TIME s and it is within ROBOT_ON_TRAIL m of the trail's center; only the
-  offset changes, not anyone's speed;
+  ROBOT_PASS_TIME s, or come within ROBOT_PASS_GAP m of it at all, and it is within
+  ROBOT_ON_TRAIL m of the trail's center; only the offset changes, not anyone's speed;
 - the offset drifts slowly within LATERAL_DRIFT m of the trail's center, but nobody
   steps sideways into someone, or the robot, alongside;
 - a weak repulsion pushes apart any two people closer than MIN_SEPARATION m.
@@ -60,6 +60,10 @@ ROBOT_CONTACT = 0.6  # m along the trail between centers where a person meets th
 #                      its half-length of 0.35 m and a person's radius of 0.25 m
 ROBOT_PASS_TIME = 4.0  # s: the robot is passed when it would be reached this soon, so
 #                        that a member a little faster than the robot does not step aside
+ROBOT_PASS_GAP = 0.5  # m along the trail, body to body: anyone still gaining on the robot
+#                       this close passes it, however slowly they gain; at ROBOT_PASS_TIME
+#                       alone, someone 0.04 m/s faster started only 0.16 m behind it and
+#                       came within 0.02 m of it
 OVERTAKE_BEHIND_LEADER = 1.5  # m: an overtake ends at the latest this far behind the leader
 ROUTE_END_MARGIN = 5.0  # m before the trail's end, where the leader stops
 
@@ -284,8 +288,9 @@ class Team:
     def _pass_target(self, person: Person) -> float | None:
         """The offset that passes the slower people, and the robot, in the way, or None.
         Anyone passes the robot, as someone resting, once they would reach it within
-        ROBOT_PASS_TIME s, and until PASS_BEYOND m past it. With several in the way, the
-        offset clears them all on the side taken."""
+        ROBOT_PASS_TIME s or are gaining on it within ROBOT_PASS_GAP m, and until
+        PASS_BEYOND m past it. With several in the way, the offset clears them all on
+        the side taken."""
         if abs(person.v) < 0.05:
             return None
         direction = np.sign(person.v)
@@ -296,8 +301,9 @@ class Team:
             ahead = (other_s - person.s) * direction
             closing = (person.v - other_v) * direction
             if robot:
-                slower = ahead < ROBOT_CONTACT or \
-                    (closing > 0.05 and ahead - ROBOT_CONTACT < ROBOT_PASS_TIME * closing)
+                gap = ahead - ROBOT_CONTACT
+                slower = gap < 0.0 or (closing > 0.0 and gap < ROBOT_PASS_GAP) or \
+                    (closing > 0.05 and gap < ROBOT_PASS_TIME * closing)
             else:
                 slower = closing > 0.05
             if -PASS_BEYOND < ahead < PASS_AHEAD and slower \
