@@ -66,7 +66,7 @@ When rules conflict, resolve them in this order:
 
 | Term | Definition |
 |---|---|
-| Moving in the same direction | The leader is moving and is not walking back toward the robot |
+| Moving in the same direction | The leader is moving and is not walking back toward the robot; in the metrics, the leader's recorded state is walking (ADR 0017) |
 | Close together | Two team members less than 3 m apart |
 | Heading toward the leader | The angle between a member's direction of motion and the direction from that member to the leader is under 45° |
 | Yield | Move aside to 1.5 m from the team member |
@@ -85,9 +85,9 @@ When rules conflict, resolve them in this order:
 
 | Area | Metric | How it is measured | Type | Threshold |
 |---|---|---|---|---|
-| Task | Fraction of same-direction travel time spent 10–20 m from the leader | Counted only during same-direction travel | Relative | No worse than baseline |
+| Task | Fraction of same-direction travel time spent 10–20 m from the leader | Counted only during same-direction travel; distance along the trail (ADR 0017) | Relative | No worse than baseline |
 | Task | Fraction of time with at least one person behind the robot | Order by distance traveled along the route; resting people count | Relative | No worse than baseline |
-| Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping, the robot has stopped within 20 m of the leader | Relative | No worse than baseline |
+| Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping or waiting, the robot has stopped within 20 m of the leader, along the trail; from farther than 20 m, 5 s plus the time to close to 20 m at 1 m/s (ADR 0017) | Relative | No worse than baseline |
 | Safety | Minimum distance to anyone | Robot-caused approaches only (see note 1). The safety filter enforces it (see note 2) | Absolute | ≥ 0.5 m |
 | Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s (provisional) |
 | Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014) | Relative | Set after first measurements |
