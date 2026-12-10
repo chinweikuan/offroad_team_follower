@@ -1,0 +1,28 @@
+# Regulated Pure Pursuit (Nav2), within the stand-in's limits (offroad_description: 1 m/s
+# forward, 0.5 backward, 1.5 rad/s). The rule program sets the speed through the speed
+# limit, so desired_linear_vel is the stand-in's top speed.
+/**/sim_time_controller:
+  ros__parameters:
+    controller_plugin: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
+    FollowPath:
+      desired_linear_vel: 1.0
+      lookahead_dist: 0.8
+      min_lookahead_dist: 0.4
+      max_lookahead_dist: 1.5
+      lookahead_time: 1.5
+      use_velocity_scaled_lookahead_dist: true
+      transform_tolerance: 0.3
+      min_approach_linear_velocity: 0.05
+      approach_velocity_scaling_dist: 0.6
+      use_collision_detection: true
+      max_allowed_time_to_collision_up_to_carrot: 1.0
+      use_regulated_linear_velocity_scaling: true
+      use_cost_regulated_linear_velocity_scaling: false
+      regulated_linear_scaling_min_radius: 0.9
+      regulated_linear_scaling_min_speed: 0.25
+      # Backing away from a leader walking back (ADR 0018); cannot go with rotating to
+      # the heading in place.
+      allow_reversing: true
+      use_rotate_to_heading: false
+      max_angular_accel: 3.2
+      max_robot_pose_search_dist: 10.0

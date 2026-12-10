@@ -8,8 +8,9 @@ the recorder and the monitor.
 The episode starts once every node is ready and ends when /episode/status says so;
 run_episodes stops the launch then, which makes the recorder save. method selects what
 drives the robot, through the safety filter (ADR 0014): none (it stands still), forward
-(straight ahead at 0.5 m/s, to check the filter) or trail (along the trail's center line
-at 0.6 m/s, to check the terrain) until the baseline exists (phase 2).
+(straight ahead at 0.5 m/s, to check the filter), trail (along the trail's center line
+at 0.6 m/s, to check the terrain), or the rule program with Nav2's RPP or MPPI
+controller on interim inputs (rules_rpp, rules_mppi; ADR 0018, phase 2.c).
 """
 
 from launch import LaunchDescription
@@ -21,7 +22,7 @@ from offroad_team.episode import make_episode
 from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
 
-METHODS = ('none', 'forward', 'trail')
+METHODS = ('none', 'forward', 'trail', 'rules_rpp', 'rules_mppi')
 
 
 def include(package, name, arguments):
@@ -47,6 +48,12 @@ def launch_setup(context):
         'trail': [Node(package='offroad_episode', executable='trail', output='screen',
                        parameters=[{'use_sim_time': True, 'terrain': terrain}])],
     }
+    for controller in ('rpp', 'mppi'):
+        methods[f'rules_{controller}'] = [
+            Node(package='offroad_follower', executable='follower', output='screen',
+                 parameters=[{'use_sim_time': True, 'terrain': terrain}]),
+            include('offroad_control', 'controller.launch.py', {'controller': controller}),
+        ]
     return [
         include('offroad_worlds', 'world.launch.py', {
             'terrain': terrain, 'real_time_factor': arg('real_time_factor'),
