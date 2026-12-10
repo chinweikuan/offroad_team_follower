@@ -1,6 +1,7 @@
 # 0015. Steep trail: thresholds, cell height and acceleration
 
-Status: Partly superseded by 0016 (the slope threshold)
+Status: Partly superseded by 0016 (the slope threshold) and 0019 (how slope and step are
+measured)
 Date: 2026-12-08
 
 ## Context

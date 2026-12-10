@@ -5,8 +5,8 @@ Robot-centric terrain map from point clouds, ported from ros2_offroad_follower.
 | Layer | Meaning |
 |---|---|
 | `elevation` | Height of each 0.15 m cell, in the odom frame: the mean of the latest scan's points in it (`cell_height: mean`, ADR 0015), or their highest (`max`) |
-| `slope` | Slope from neighboring cells, rad |
-| `step` | Largest height difference to an adjacent cell, m; includes drops |
+| `slope` | Slope of the least-squares plane over 5 x 5 cells (ADR 0019), rad |
+| `step` | Largest height difference to an adjacent cell, less the local rise (ADR 0019), m; includes drops |
 | `drop` | Ground that must fall away behind an edge, inferred from rays passing over it, m |
 | `seen` | When the cell was last observed, s |
 | `obstacle` | Highest point of a cell that rises more than 0.5 m above the local ground (a person, a tree), m |
@@ -32,7 +32,9 @@ ros2 launch offroad_terrain terrain_map.launch.py
 
 - `test/test_terrain_mapper.cpp`: flat ground, a 20 degree ramp, a ledge, the robot's
   own body, any elevation, forgetting old cells, following the robot, a drop behind a
-  ledge, and a gentle downhill that is not a drop.
+  ledge, and a gentle downhill that is not a drop; against the local slope (ADR 0019):
+  cells offset by up to 4 cm on a 28 degree slope make no false step or slope (the raw
+  differences do), a ledge on that slope is still a step, slopes keep their angle.
 - `test/test_terrain_accuracy.launch.py`: on the real terrain the map matches the DEM
   (median error under 5 cm, 95th percentile under 15 cm; measured 1.3 and 2.5 cm).
 

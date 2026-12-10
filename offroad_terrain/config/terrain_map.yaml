@@ -25,6 +25,10 @@ terrain_map_node:
     # Steps compare adjacent cells only, so smooth slopes under about 35 degrees stay
     # below the 0.15 m lethal step (ADR 0015).
     step_cells: 1
+    # Slope and step against the local slope over 5 x 5 cells (ADR 0019): on the trail's
+    # 28 degree stretch, raw differences between adjacent cells made false 0.15 m steps
+    # and slopes up to 42 degrees, which stopped the robot for good.
+    slope_window_cells: 2
     # Cells rising more than obstacle_height above the lowest point within
     # obstacle_ground_radius_cells are obstacles (people, trees), not terrain.
     obstacle_height: 0.5
