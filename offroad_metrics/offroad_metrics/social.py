@@ -101,6 +101,14 @@ def velocities(ep: Episode, xy: np.ndarray) -> np.ndarray:
     return v
 
 
+def heading_toward(velocity: np.ndarray, to_leader: np.ndarray) -> np.ndarray:
+    """Moving within HEADING of the direction to the leader (rule 4.3), over the last
+    axis of (..., 2) arrays."""
+    cos = np.sum(velocity * to_leader, axis=-1) / np.maximum(
+        np.linalg.norm(velocity, axis=-1) * np.linalg.norm(to_leader, axis=-1), 1e-9)
+    return cos > np.cos(HEADING)
+
+
 def must_make_way(ep: Episode, velocity: np.ndarray) -> np.ndarray:
     """(rows, people): rule 4.2 asks the robot to make way for that person: the leader
     walking on, or a member heading toward the leader."""
@@ -108,11 +116,26 @@ def must_make_way(ep: Episode, velocity: np.ndarray) -> np.ndarray:
     out = np.zeros((n, m), dtype=bool)
     out[:, ep.leader] = ep.leader_state == State.WALKING
     to_leader = ep.people_xy[:, ep.leader:ep.leader + 1] - ep.people_xy
-    cos = np.einsum('rpi,rpi->rp', velocity, to_leader) / np.maximum(
-        np.linalg.norm(velocity, axis=2) * np.linalg.norm(to_leader, axis=2), 1e-9)
     members = np.arange(m) != ep.leader
-    out[:, members] = cos[:, members] > np.cos(HEADING)
+    out[:, members] = heading_toward(velocity, to_leader)[:, members]
     return out
+
+
+def blocks(robot_pose, robot_velocity, person_xy, person_velocity) -> bool:
+    """The robot blocks a person, both predicted at constant velocity for HORIZON s: the
+    person moves faster than MOVING, the robot is ahead of them along their motion, and
+    they come within NEAR of each other, closer than now by more than SHRINK. Shared with
+    the rule program (offroad_follower), so that what it avoids is what is measured."""
+    v = np.asarray(person_velocity, dtype=float)
+    xy = np.asarray(person_xy, dtype=float)
+    pose = np.asarray(robot_pose, dtype=float)
+    if np.hypot(*v) <= MOVING or np.dot(pose[:2] - xy, v) <= 0:
+        return False
+    poses = np.repeat(pose[None, :], len(TAUS), axis=0)
+    poses[:, :2] += np.asarray(robot_velocity, dtype=float) * TAUS[:, None]
+    people = xy + v * TAUS[:, None]
+    predicted = np.diagonal(body_gap(poses, people[:, 0], people[:, 1]))
+    return bool(predicted.min() < NEAR and predicted.min() < predicted[0] - SHRINK)
 
 
 def blocking(ep: Episode) -> np.ndarray:
@@ -126,18 +149,8 @@ def blocking(ep: Episode) -> np.ndarray:
     way = must_make_way(ep, pv)
     for k in range(n):
         for j in range(m):
-            v = pv[k, j]
-            if not way[k, j]:
-                continue
-            ahead = np.dot(ep.robot_pose[k, :2] - ep.people_xy[k, j], v) > 0
-            if np.hypot(*v) <= MOVING or not ahead:
-                continue
-            poses = np.repeat(ep.robot_pose[k:k + 1], len(TAUS), axis=0)
-            poses[:, :2] += rv[k] * TAUS[:, None]
-            people = ep.people_xy[k, j] + v * TAUS[:, None]
-            predicted = np.diagonal(body_gap(poses, people[:, 0], people[:, 1]))
-            if predicted.min() < NEAR and predicted.min() < predicted[0] - SHRINK:
-                out[k, j] = True
+            if way[k, j]:
+                out[k, j] = blocks(ep.robot_pose[k], rv[k], ep.people_xy[k, j], pv[k, j])
     return out
 
 

@@ -1,0 +1,106 @@
+"""The path the robot follows (ADR 0018).
+
+The teacher follows the trail (offroad_team's Trail). The baseline knows no trail and
+follows the leader's path instead: the leader's positions from the beacon, placed in the
+odom frame with the robot's own motion, as breadcrumbs. Both give a place along the path
+as s, the distance along it, and d, the offset to its left, so the rule program does not
+know which one it has.
+
+Breadcrumbs grow at the far end only. A leader who walks back over the path, or beside
+it within REJOIN m, is placed on it by projection and adds nothing: the path does not
+fold back on itself, and the leader's s shrinks as they come back. REJOIN covers the
+leader walking back 1 m to the side (the team script's PASS_OFFSET) of a path laid down
+up to 0.5 m to the other side (its LATERAL_DRIFT). The path is cut KEEP_BEHIND m behind
+the robot; s keeps counting from where it started, so it does not jump when it is cut.
+"""
+
+from typing import Protocol
+
+import numpy as np
+
+SPACING = 0.2  # m between breadcrumbs
+REJOIN = 2.5  # m from the path: a leader this close is on it
+KEEP_BEHIND = 5.0  # m of path kept behind the robot
+
+
+class Path(Protocol):
+    def point(self, s, d=0.0) -> np.ndarray: ...
+
+    def heading(self, s) -> np.ndarray: ...
+
+    def project(self, x: float, y: float) -> tuple[float, float]: ...
+
+
+class Breadcrumbs:
+    def __init__(self, robot_xy, leader_xy):
+        """The path starts as a straight line from the robot to the leader: at the start
+        of an episode the team stands in single file on the trail with the robot in it
+        (requirements, section 6), and nothing better is known yet."""
+        a, b = np.asarray(robot_xy, dtype=float), np.asarray(leader_xy, dtype=float)
+        n = max(2, int(np.ceil(np.hypot(*(b - a)) / SPACING)) + 1)
+        self.xy = np.linspace(a, b, n)
+        self.s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(self.xy, axis=0).T))])
+
+    @property
+    def start(self) -> float:
+        return float(self.s[0])
+
+    @property
+    def end(self) -> float:
+        return float(self.s[-1])
+
+    def add(self, x: float, y: float) -> float:
+        """Places the leader at (x, y); returns their s. A leader ahead of the far end
+        along the last segment, or farther than REJOIN from the path, extends it once
+        SPACING from its last point."""
+        s, d = self.project(x, y)
+        last = self.xy[-1] - self.xy[-2]
+        beyond = np.dot([x - self.xy[-1, 0], y - self.xy[-1, 1]], last) > 0.0
+        if not beyond and abs(d) <= REJOIN:
+            return s
+        step = np.hypot(x - self.xy[-1, 0], y - self.xy[-1, 1])
+        if step < SPACING - 1e-6:
+            return s
+        self.xy = np.vstack([self.xy, [x, y]])
+        self.s = np.append(self.s, self.end + step)
+        return self.end
+
+    def cut(self, robot_s: float) -> None:
+        """Drops the path more than KEEP_BEHIND behind robot_s, keeping two points."""
+        keep = max(0, min(int(np.searchsorted(self.s, robot_s - KEEP_BEHIND)) - 1,
+                          len(self.s) - 2))
+        self.xy, self.s = self.xy[keep:], self.s[keep:]
+
+    def point(self, s, d=0.0) -> np.ndarray:
+        """(x, y) at s along the path and d to its left; s is clamped to the path."""
+        s = np.clip(np.asarray(s, dtype=float), self.start, self.end)
+        x = np.interp(s, self.s, self.xy[:, 0])
+        y = np.interp(s, self.s, self.xy[:, 1])
+        tx, ty = self._direction(s)
+        d = np.asarray(d, dtype=float)
+        return np.stack([x - d * ty, y + d * tx], axis=-1)
+
+    def heading(self, s) -> np.ndarray:
+        tx, ty = self._direction(np.clip(np.asarray(s, dtype=float), self.start, self.end))
+        return np.arctan2(ty, tx)
+
+    def project(self, x: float, y: float) -> tuple[float, float]:
+        """(s, d) of the nearest point on the path to (x, y)."""
+        a = self.xy[:-1]
+        ab = np.diff(self.xy, axis=0)
+        p = np.array([x, y], dtype=float)
+        t = np.clip(np.einsum('ij,ij->i', p - a, ab)
+                    / np.maximum(np.einsum('ij,ij->i', ab, ab), 1e-12), 0.0, 1.0)
+        nearest = a + t[:, None] * ab
+        k = int(np.argmin(np.hypot(*(p - nearest).T)))
+        s = float(self.s[k] + t[k] * (self.s[k + 1] - self.s[k]))
+        tx, ty = ab[k] / max(np.hypot(*ab[k]), 1e-12)
+        offset = p - nearest[k]
+        return s, float(-ty * offset[0] + tx * offset[1])
+
+    def _direction(self, s):
+        """The direction of the segment that holds s."""
+        k = np.clip(np.searchsorted(self.s, s, side='right') - 1, 0, len(self.s) - 2)
+        ab = self.xy[k + 1] - self.xy[k]
+        n = np.maximum(np.hypot(ab[..., 0], ab[..., 1]), 1e-12)
+        return ab[..., 0] / n, ab[..., 1] / n

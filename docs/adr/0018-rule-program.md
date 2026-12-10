@@ -196,3 +196,36 @@ teacher's controller would drive toward people and only the rules would stop it.
   fixed in the requirements, and the teacher and the baseline change together.
 - The numbers here (15 m, the hysteresis, 1 m to the path) are first values, tuned on
   episodes and recorded where they change.
+
+## Implementation note (2026-12-10)
+
+Phase 2.b built the core (`offroad_follower`) and settled what the decisions above left
+open, or got wrong:
+
+- **Breadcrumbs.** A leader within 2.5 m of the path, not 1 m, is on it: walking back,
+  the leader steps 1 m to the side of the trail's center to pass people (the team
+  script's PASS_OFFSET), and the path may have been laid 0.5 m to the other side. The
+  path grows only from a leader ahead of its far end along its last segment. Before the
+  leader has walked, it is the straight line from the robot to the leader.
+- **Walking back** is judged from the leader's own progress along the path, not from the
+  distance to the robot, which also shrinks when the robot drives on.
+- **Team position.** Members follow the nearest person ahead of them, not the robot
+  (ADR 0012), so the one behind the robot closes in and steps around it whenever the
+  robot is farther behind the person ahead than that member's own gap. While following,
+  someone behind who is not resting and gains on the robot, within 8 m, moves the set
+  point from 15 m toward 10 m, all the way at 2 m. Of three options (do nothing, this,
+  or overtake the last member to put them behind again) this keeps the robot ahead
+  without overtaking anyone. Section 4.1 ranks team position above the distance to the
+  leader, but the set point stays within 10 to 20 m: closer, the robot would crowd the
+  people ahead. Recorded in the requirements (section 4.1).
+- **Yielding.** People step around the robot only when it is within 1.2 m of their line
+  (ADR 0012), 0.59 m body to body. To give someone 1.5 m (section 4.3), the robot moves
+  its path 2.1 m to the side of their line, away from them, toward the path's center when
+  they are right behind it, cutting over forward at 0.3 m/s, as a skid-steer robot must,
+  until they are 2 m past or stop. Only for someone coming from behind: for a member
+  coming from ahead it stands and lets them walk around (rule 4.2 allows it for a member
+  not heading toward the leader), and from a leader walking back it backs straight along
+  the path to 1.6 m body to body. Backing and turning at once only near the leader would
+  be harder to predict, and members may be behind.
+- **Safety distance** is kept at 1.6 m body to body, 0.1 m above the rule, with the speed
+  limited to 0.5 m/s per meter beyond it while closing on someone.
