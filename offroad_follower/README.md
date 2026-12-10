@@ -1,0 +1,66 @@
+# offroad_follower
+
+The rule program that the baseline and the privileged teacher share (ADR 0011): the
+behavior rules of the requirements (section 4) in their priority order. The design is in
+[ADR 0018](../docs/adr/0018-rule-program.md). This package is its core, in plain Python
+without ROS; the node that feeds it and hands its plan to Nav2's controller comes in
+phase 2.c.
+
+Every step, the program takes a `View` (the robot, the path, the leader, the members)
+and returns a `Plan`: how far along the path to go, how fast at most, how far to its
+side, and why. The teacher and the baseline build the view from different inputs; the
+program does not know which one it has.
+
+| | Path | People | The leader's mode |
+|---|---|---|---|
+| Teacher | The trail | Everyone, true velocities | From the script's state |
+| Baseline | Breadcrumbs: where the leader walked | Detected, differenced velocities | Judged with hysteresis |
+
+| Part | Use |
+|---|---|
+| `path.py` | `Breadcrumbs`, the leader's path, with the trail's interface (s along, d to the left) |
+| `view.py` | `View` and `PersonView`, the input |
+| `leader_mode.py` | Follow, stop or wait: from the script, or judged from the leader's velocity |
+| `plan.py` | `Plan`, the output, with the reasons of every rule that changed it |
+| `rules.py` | `RuleProgram`: the leader's mode, then the constraints; team position |
+| `constraints.py` | Not blocking (and yielding), not passing between two people, the safety distance |
+
+## The rules
+
+The leader's mode gives a target and a speed:
+
+| Mode | The robot |
+|---|---|
+| Follow | Settles 15 m behind the leader along the path, never closer than 10 m |
+| Stop | Stands; from farther than 20 m, closes to 20 m first |
+| Wait | Stands; backs straight along the path to stay 1.6 m from a leader walking back |
+
+Then, from the lowest priority to the highest (section 4.1):
+
+1. **Team position.** Someone behind gaining on the robot moves the set point toward
+   10 m, so the robot keeps ahead of them. Only while following, and never closer than
+   10 m to the leader.
+2. **Not blocking**, with the test the metrics use (`offroad_metrics.social.blocks`):
+   for the leader walking on and members heading toward the leader, the robot slows to
+   half its speed or stops. If it blocks them even standing, it yields to someone coming
+   from behind (cuts over to 2.1 m beside their line, at 0.3 m/s, until they are 2 m
+   past) and stands for someone coming from ahead.
+3. **Not passing between** two people closer than 3 m: the target stops 2.2 m short of a
+   pair whose line crosses the path.
+4. **Safety distance**: closing on anyone, the robot slows, and stops 1.6 m from them,
+   body to body.
+
+## Tests
+
+- `test/test_path.py`: the straight start, a U-shaped bend measured along the path, a
+  leader walking back beside the path and on again, new ground, cutting the path.
+- `test/test_leader_mode.py`: the script's states; judging: starting stopped, following
+  at once, stopping after a second, no flicker between the thresholds, walking back.
+- `test/test_rules.py`: following, catching up, not backing up to follow, stopping,
+  closing to 20 m, waiting and backing away from a leader walking back (not into someone
+  behind), the baseline starting stopped; slowing near someone and stopping 1.5 m away,
+  moving away unlimited; not passing between a pair, passing a pair on one side or far
+  apart; slowing to let a member cut across, yielding to someone from behind and
+  returning, the side to yield to, standing for someone from ahead, a member not heading
+  toward the leader; keeping ahead of someone closing in, not closer than 10 m, not for
+  someone resting, slower or far; safety before the distance to the leader.

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>offroad_follower</name>
+  <version>0.1.0</version>
+  <description>The rule program of the baseline and the teacher (ADR 0011, ADR 0018).</description>
+  <maintainer email="207046563+ChinWeiKuan@users.noreply.github.com">CWK</maintainer>
+  <license>MIT</license>
+
+  <!-- Plain Python, no ROS: the people's states (offroad_team), the body-to-body
+       distance (offroad_safety) and the blocking test the metrics use (offroad_metrics). -->
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>offroad_team</exec_depend>
+  <exec_depend>offroad_safety</exec_depend>
+  <exec_depend>offroad_metrics</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

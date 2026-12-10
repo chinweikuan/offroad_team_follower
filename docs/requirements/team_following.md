@@ -3,7 +3,7 @@
 Follow a beacon-carrying leader through off-road terrain while keeping clear of the other team members.
 
 - Status: Draft
-- Last updated: 2026-12-06 (UTC+8)
+- Last updated: 2026-12-10 (UTC+8)
 - Authors: CWK (requirements and design decisions), Claude (formatting and translation)
 
 ## 1. Use Case
@@ -46,6 +46,8 @@ The robot carries heavy loads for a group of people in natural, off-road environ
 When rules conflict, resolve them in this order:
 
 **Safety distance > Not blocking > Team position > Distance to leader**
+
+Team position may move the robot within 10–20 m of the leader, but not closer: closer, it would crowd the people ahead (ADR 0018).
 
 ### 4.2 Rules
 

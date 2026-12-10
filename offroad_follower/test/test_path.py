@@ -1,0 +1,57 @@
+"""The leader's path as breadcrumbs."""
+
+import numpy as np
+import pytest
+
+from offroad_follower.path import KEEP_BEHIND, Breadcrumbs
+
+
+def walk(path, xs, y=0.0):
+    return [path.add(x, y) for x in xs]
+
+
+def test_starts_straight_from_the_robot_to_the_leader():
+    path = Breadcrumbs((0.0, 0.0), (15.0, 0.0))
+    assert (path.start, path.end) == pytest.approx((0.0, 15.0))
+    assert path.project(7.0, 1.0) == pytest.approx((7.0, 1.0))
+    assert path.project(7.0, -1.0) == pytest.approx((7.0, -1.0))
+
+
+def test_grows_where_the_leader_walks_and_measures_along_it():
+    # A U-shaped bend: 15 m east, 6 m north, 15 m back west.
+    path = Breadcrumbs((0.0, 0.0), (15.0, 0.0))
+    for y in np.arange(0.2, 6.01, 0.2):
+        path.add(15.0, y)
+    s = walk(path, np.arange(14.8, -0.01, -0.2), y=6.0)[-1]
+    assert s == pytest.approx(36.0, abs=0.05)
+    # 6 m apart in a straight line, 36 m along the path.
+    assert path.project(0.0, 6.0)[0] - path.project(0.0, 0.0)[0] == pytest.approx(36.0, abs=0.1)
+    assert np.degrees(path.heading(s)) == pytest.approx(180.0)
+
+
+def test_a_leader_walking_back_beside_the_path_does_not_extend_it():
+    path = Breadcrumbs((0.0, 0.0), (15.0, 0.0))
+    walk(path, np.arange(15.2, 30.01, 0.2))
+    end = path.end
+    back = walk(path, np.arange(29.8, 18.0, -0.2), y=-1.5)  # 1.5 m to the side
+    assert path.end == end
+    assert back[-1] == pytest.approx(18.2, abs=0.05)
+    # Walking on again picks up where the path ended.
+    on = walk(path, np.arange(18.2, 33.01, 0.2), y=0.0)
+    assert on[-1] == pytest.approx(33.0, abs=0.05) and path.end > end
+
+
+def test_far_from_the_path_it_is_new_ground():
+    path = Breadcrumbs((0.0, 0.0), (15.0, 0.0))
+    path.add(10.0, 3.0)
+    assert path.end > 15.0
+
+
+def test_is_cut_behind_the_robot_and_keeps_its_distances():
+    path = Breadcrumbs((0.0, 0.0), (15.0, 0.0))
+    walk(path, np.arange(15.2, 40.01, 0.2))
+    path.cut(20.0)
+    assert 20.0 - KEEP_BEHIND - 0.21 <= path.start <= 20.0 - KEEP_BEHIND
+    assert path.project(30.0, 0.5) == pytest.approx((30.0, 0.5))
+    path.cut(1000.0)
+    assert len(path.s) == 2
