@@ -52,6 +52,7 @@ public:
     p.max_cell_age = declare_parameter<double>("max_cell_age_sec", p.max_cell_age);
     p.neighbor_cells = declare_parameter<int>("neighbor_cells", p.neighbor_cells);
     p.step_cells = declare_parameter<int>("step_cells", p.step_cells);
+    p.slope_window_cells = declare_parameter<int>("slope_window_cells", p.slope_window_cells);
     p.drop_ray_stride = declare_parameter<int>("drop_ray_stride", p.drop_ray_stride);
     p.drop_ground_max_step = declare_parameter<double>("drop_ground_max_step", p.drop_ground_max_step);
     p.drop_max_gap = declare_parameter<double>("drop_max_gap", p.drop_max_gap);

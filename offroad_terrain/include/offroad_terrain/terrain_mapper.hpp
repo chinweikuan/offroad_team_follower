@@ -43,6 +43,15 @@ struct TerrainMapperParams
   // diagonally), a smooth slope rises 0.15 m, the lethal step, only at about 35 degrees,
   // above the 30 degree lethal slope (ADR 0015).
   int step_cells{1};
+  // Slope and step against the local slope (ADR 0019), over a window of this many cells
+  // on each side; 0 uses the nearest neighbors and raw height differences instead. Each
+  // cell's height is off by a few centimeters where a scan covers only part of it, the
+  // same way scan after scan, and on a 28 degree slope adjacent cells already differ by
+  // 0.11 m: raw differences then made false 0.15 m steps and slopes of 35 to 42 degrees.
+  // The slope is the least-squares plane of the window; the step is what is left of a
+  // height difference once the local rise is taken off, the rise being the median of
+  // the window's adjacent differences, which a ledge cannot pull as it pulls a plane.
+  int slope_window_cells{0};
   // Drop-off detection: trace every Nth sensor ray (0 disables it).
   int drop_ray_stride{3};
   // Only cells with a local step below this count as ground at a drop's near edge.

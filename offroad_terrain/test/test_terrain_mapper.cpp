@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -264,4 +265,81 @@ TEST(TerrainMapperObstacles, ObstacleIsForgottenWhenOutOfView)
   EXPECT_FALSE(std::isnan(at(mapper, "obstacle", 2.25, 0.0)));
   mapper.update({}, kSensor, kRobot, 3.5);
   EXPECT_TRUE(std::isnan(at(mapper, "obstacle", 2.25, 0.0)));
+}
+
+// Slope and step against the local slope (ADR 0019). A cell's height is off by a few
+// centimeters where a scan covers only part of it, the same way scan after scan: on Weasel
+// Trail's 28 degree stretch the map's heights were within 0.04 m of the elevation model,
+// yet adjacent cells, which differ by 0.11 m there, showed steps of 0.16 m and slopes of up
+// to 42 degrees. Here every cell gets a fixed offset of up to 4 cm.
+namespace
+{
+double cellOffset(double x, double y)
+{
+  const auto ix = static_cast<int64_t>(std::floor(x / 0.15));
+  const auto iy = static_cast<int64_t>(std::floor(y / 0.15));
+  const int64_t hash = ((ix * 73856093) ^ (iy * 19349663)) & 0xffff;
+  return (static_cast<double>(hash) / 0xffff - 0.5) * 0.08;
+}
+
+TerrainMapperParams localSlope()
+{
+  TerrainMapperParams params;
+  params.cell_height_mean = true;
+  params.slope_window_cells = 2;
+  return params;
+}
+
+float maxOver(const TerrainMapper & mapper, const std::string & layer, double x0, double x1)
+{
+  float out = 0.0f;
+  for (double x = x0; x <= x1; x += 0.15) {
+    for (double y = -1.0; y <= 1.0; y += 0.15) {
+      out = std::max(out, at(mapper, layer, x, y));
+    }
+  }
+  return out;
+}
+}  // namespace
+
+TEST(TerrainMapperLocalSlope, OffsetCellsOnASteepSlopeMakeNoFalseStep)
+{
+  const double k = std::tan(28.0 * kPi / 180.0);
+  const auto points = surface([k](double x, double y) {return k * x + cellOffset(x, y);},
+      0.5, 5.0);
+  TerrainMapperParams raw;
+  raw.cell_height_mean = true;
+  TerrainMapper before(raw, "odom");
+  before.update(points, kSensor, kRobot, 0.0);
+  // Raw differences: false steps or slopes (the bug this guards against).
+  ASSERT_TRUE(maxOver(before, "step", 1.5, 4.0) >= 0.15f ||
+    maxOver(before, "slope", 1.5, 4.0) >= 35.0 * kPi / 180.0);
+  TerrainMapper mapper(localSlope(), "odom");
+  mapper.update(points, kSensor, kRobot, 0.0);
+  EXPECT_LT(maxOver(mapper, "step", 1.5, 4.0), 0.1f);
+  EXPECT_LT(maxOver(mapper, "slope", 1.5, 4.0), 31.0 * kPi / 180.0);
+  EXPECT_NEAR(at(mapper, "slope", 3.0, 0.0), 28.0 * kPi / 180.0, 1.5 * kPi / 180.0);
+}
+
+TEST(TerrainMapperLocalSlope, LedgeOnASteepSlopeIsStillAStep)
+{
+  const double k = std::tan(28.0 * kPi / 180.0);
+  TerrainMapper mapper(localSlope(), "odom");
+  mapper.update(surface([k](double x, double) {return k * x + (x >= 3.0 ? 0.18 : 0.0);},
+      0.5, 5.0), kSensor, kRobot, 0.0);
+  EXPECT_GT(at(mapper, "step", 3.075, 0.0), 0.15f);
+  EXPECT_LT(at(mapper, "step", 2.0, 0.0), 0.05f);
+}
+
+TEST(TerrainMapperLocalSlope, SlopesKeepTheirAngle)
+{
+  for (const double degrees : {30.0, 40.0}) {
+    const double k = std::tan(degrees * kPi / 180.0);
+    TerrainMapper mapper(localSlope(), "odom");
+    mapper.update(surface([k](double x, double) {return k * x;}, 0.5, 5.0), kSensor, kRobot,
+      0.0);
+    // At x = 2 m, below the height band's top (max_relative_z) even at 40 degrees.
+    EXPECT_NEAR(at(mapper, "slope", 2.0, 0.0), degrees * kPi / 180.0, 0.5 * kPi / 180.0);
+    EXPECT_LT(at(mapper, "step", 2.0, 0.0), 0.01f);
+  }
 }

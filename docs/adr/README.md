@@ -35,7 +35,8 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0012 | [Team scripts: kinematic walkers along the trail](0012-team-scripts.md) | Accepted |
 | 0013 | [Episodes and metrics: a fresh start per episode, metrics computed offline](0013-episodes-and-metrics.md) | Accepted |
 | 0014 | [Safety filter: terrain and nearby people, interventions counted by cause](0014-safety-filter.md) | Accepted |
-| 0015 | [Steep trail: thresholds, cell height and acceleration](0015-steep-trail.md) | Partly superseded by 0016 |
+| 0015 | [Steep trail: thresholds, cell height and acceleration](0015-steep-trail.md) | Partly superseded by 0016 and 0019 |
 | 0016 | [Go2's slope capability: a low center of mass, 35 degrees and terrain memory](0016-go2-slope-capability.md) | Accepted |
 | 0017 | [Metric definitions as implemented](0017-metric-definitions.md) | Accepted |
 | 0018 | [Rule program: the leader's path, Nav2's controller, rules in priority order](0018-rule-program.md) | Accepted |
+| 0019 | [Slope and step against the local slope](0019-local-slope.md) | Accepted |
