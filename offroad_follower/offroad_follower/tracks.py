@@ -6,8 +6,9 @@ given: in phase 2.c everyone, later the baseline's detections (ADR 0018).
 from collections import deque
 
 import numpy as np
+from offroad_metrics.social import VELOCITY_WINDOW
 
-WINDOW = 0.5  # s
+WINDOW = VELOCITY_WINDOW  # s, as the metrics: what the rules avoid is what is measured
 
 
 class Tracks:

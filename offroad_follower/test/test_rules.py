@@ -5,8 +5,9 @@ import math
 import pytest
 from offroad_team.team import State
 
-from offroad_follower.constraints import (SAFE_GAP, SLOW_GAIN, STANDOFF, YIELD_AHEAD,
-                                          YIELD_CLEAR, YIELD_SPEED)
+from offroad_follower.constraints import (PASS_CLEAR, PASS_ROOM, PASS_SPEED, SAFE_GAP,
+                                          SLOW_GAIN, STANDOFF, YIELD_AHEAD, YIELD_CLEAR,
+                                          YIELD_SPEED)
 from offroad_follower.leader_mode import Mode
 from offroad_follower.path import Breadcrumbs
 from offroad_follower.rules import BACK_SPEED, MAX_SPEED, NEAR_GAP, RuleProgram
@@ -175,7 +176,7 @@ def test_not_while_the_leader_stands():
 def test_yields_to_someone_coming_from_behind_and_returns():
     program = RuleProgram()
     stopped = dict(leader_v=0.0, state=State.STOPPED)
-    member = PersonView(1, -2.5, 0.0, 1.0, 0.0, State.OVERTAKING)  # right behind
+    member = PersonView(1, -3.0, 0.0, 1.0, 0.0, State.OVERTAKING)  # right behind
     plan = program.step(view(members=[member], **stopped))
     assert plan.offset == pytest.approx(YIELD_CLEAR)  # toward the center: here, left
     assert (plan.speed, s(plan)) == (YIELD_SPEED, pytest.approx(YIELD_AHEAD))
@@ -189,8 +190,20 @@ def test_yields_to_someone_coming_from_behind_and_returns():
     assert (plan.offset, plan.speed) == (0.0, 0.0)
 
 
+def test_does_not_cut_over_for_someone_already_close_behind():
+    # 1.5 m behind, body to body: they are stepping around; cutting over would turn into
+    # them. Standing, the robot stands; driving on, it does not stop in front of them.
+    member = PersonView(1, -1.5 - BODY, 0.0, 1.0, 0.0, State.OVERTAKING)
+    plan = step(view(leader_v=0.0, state=State.STOPPED, members=[member]))
+    assert (plan.speed, plan.offset) == (0.0, 0.0)
+    assert plan.reasons[-1] == 'not blocking: member 1 1.5 m behind, not cutting over'
+    member = PersonView(1, -1.5 - BODY, 0.0, 1.0, 0.0, State.WALKING)
+    plan = step(view(leader_x=25.0, members=[member]))
+    assert plan.offset == 0.0 and plan.speed > 0.5
+
+
 def test_yields_away_from_the_side_they_come_on():
-    member = PersonView(1, -2.5, 0.5, 1.0, 0.0, State.OVERTAKING)
+    member = PersonView(1, -3.0, 0.5, 1.0, 0.0, State.OVERTAKING)
     plan = step(view(leader_v=0.0, state=State.STOPPED, members=[member]))
     assert plan.offset == pytest.approx(0.5 - YIELD_CLEAR)
 
@@ -202,3 +215,61 @@ def test_backs_away_from_a_leader_walking_back():
     behind = PersonView(2, -1.5 - BODY, 0.0)
     plan = step(view(leader_x=1.8, leader_v=-0.6, state=State.BACKTRACKING, members=[behind]))
     assert plan.speed == 0.0
+
+
+def resting(x, y=0.0, pid=1):
+    return PersonView(pid, x, y, 0.0, 0.0, State.RESTING)
+
+
+def test_passes_a_member_resting_on_the_path():
+    plan = step(view(members=[resting(5.5, 0.3)]))
+    assert plan.offset == pytest.approx(0.3 - PASS_CLEAR)  # away from their side
+    assert plan.speed <= PASS_SPEED
+    assert 'passing member 1 resting: -2.2 m to the side' in plan.reasons
+    # Right on the path: on the robot's side.
+    plan = step(view(members=[resting(5.5)], robot=(0.0, -0.3, 0.0)))
+    assert plan.offset == pytest.approx(-PASS_CLEAR)
+
+
+def test_keeps_moving_alongside_them_and_returns_once_past():
+    program = RuleProgram()
+    member = resting(5.5)
+    assert program.step(view(members=[member])).offset == pytest.approx(PASS_CLEAR)
+    side = PASS_CLEAR
+    for x in (3.0, 5.5, 7.0):  # cutting over, alongside, just past
+        plan = program.step(view(leader_x=15.0 + x, members=[member], robot=(x, side, 0.0)))
+        assert plan.offset == pytest.approx(PASS_CLEAR) and plan.speed > 0.1, x
+    plan = program.step(view(leader_x=23.0, members=[member], robot=(8.0, side, 0.0)))
+    assert plan.offset == 0.0  # 2.5 m past: back to the path
+
+
+def test_waits_for_someone_resting_beside_others_and_never_passes_the_leader():
+    pair = [resting(4.0), PersonView(2, 6.0, 0.5, 0.0, 0.0, State.WALKING)]
+    plan = step(view(members=pair))
+    assert plan.offset == 0.0
+    assert not any(r.startswith('passing') for r in plan.reasons)
+    plan = step(view(leader_x=4.0, leader_v=0.0, state=State.RESTING))
+    assert plan.offset == 0.0
+
+
+def test_does_not_pass_someone_far_beside_the_path_or_far_ahead():
+    for member in (resting(5.5, PASS_CLEAR + 0.1), resting(9.0)):
+        assert step(view(members=[member])).offset == 0.0
+
+
+def test_passes_closing_in_on_a_stopped_leader_but_lets_someone_coming_go_first():
+    plan = step(view(leader_x=30.0, leader_v=0.0, state=State.WAITING,
+                     members=[resting(5.5, 0.3)]))
+    assert plan.mode == Mode.STOP and plan.offset == pytest.approx(0.3 - PASS_CLEAR)
+    # Someone coming: they go first; the robot waits PASS_ROOM behind the resting member.
+    coming = PersonView(2, -3.0, 0.0, 0.8, 0.0, State.WALKING)
+    plan = step(view(members=[resting(7.0, 0.3), coming]))
+    assert plan.offset == 0.0 and s(plan) == pytest.approx(7.0 - PASS_ROOM)
+    assert any(r.startswith('waiting to pass member 1: member 2 coming') for r in plan.reasons)
+
+
+def test_backs_up_for_room_to_pass():
+    plan = step(view(members=[resting(2.5)]))
+    assert s(plan) == pytest.approx(2.5 - PASS_ROOM) and plan.speed <= PASS_SPEED
+    assert plan.offset == 0.0
+    assert 'backing up to pass member 1 resting' in plan.reasons

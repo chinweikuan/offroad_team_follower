@@ -23,7 +23,7 @@ program does not know which one it has.
 | `leader_mode.py` | Follow, stop or wait: from the script, or judged from the leader's velocity |
 | `plan.py` | `Plan`, the output, with the reasons of every rule that changed it |
 | `rules.py` | `RuleProgram`: the leader's mode, then the constraints; team position |
-| `constraints.py` | Not blocking (and yielding), not passing between two people, the safety distance |
+| `constraints.py` | Not blocking (and yielding), passing a resting member, not passing between two people, the safety distance |
 
 ## The rules
 
@@ -44,11 +44,16 @@ Then, from the lowest priority to the highest (section 4.1):
    for the leader walking on and members heading toward the leader, the robot slows to
    half its speed or stops. If it blocks them even standing, it yields to someone coming
    from behind (cuts over to 2.1 m beside their line, at 0.3 m/s, until they are 2 m
-   past) and stands for someone coming from ahead.
-3. **Not passing between** two people closer than 3 m: the target stops 2.2 m short of a
+   past) and stands for someone coming from ahead. It does not cut over for someone
+   already within 2 m, body to body: they are stepping around it.
+3. **Passing a resting member** on the path within 8 m ahead, nobody else within 3 m of
+   them: 2.5 m beside their line (2.0 m body to body), at 0.5 m/s, until 2 m past; from
+   5 m behind them, backing up to there first. Someone walking up behind goes first. Not
+   the leader, and not people walking: the robot never overtakes them.
+4. **Not passing between** two people closer than 3 m: the target stops 2.2 m short of a
    pair whose line crosses the path.
-4. **Safety distance**: closing on anyone, the robot slows, and stops 1.6 m from them,
-   body to body.
+5. **Safety distance**: closing on anyone along the route, the robot slows, and stops
+   1.6 m from them, body to body.
 
 ## Tests
 
@@ -62,5 +67,9 @@ Then, from the lowest priority to the highest (section 4.1):
   moving away unlimited; not passing between a pair, passing a pair on one side or far
   apart; slowing to let a member cut across, yielding to someone from behind and
   returning, the side to yield to, standing for someone from ahead, a member not heading
-  toward the leader; keeping ahead of someone closing in, not closer than 10 m, not for
-  someone resting, slower or far; safety before the distance to the leader.
+  toward the leader, not cutting over for someone close behind; keeping ahead of someone
+  closing in, not closer than 10 m, not for someone resting, slower or far; passing a
+  resting member and returning, on the side away from them, while closing in on a
+  stopped leader, after someone coming from behind, backing up for room, not beside
+  others, far aside or far ahead, never the leader; safety before the distance to the
+  leader.
