@@ -29,7 +29,8 @@ when the recording is missing), the time the rows cover after the warm-up
 |---|---|---|
 | Task | `same_direction_s` | s of same-direction travel: the leader walking |
 | Task | `in_range_fraction` | Fraction of it 10 to 20 m from the leader, along the trail |
-| Task | `someone_behind_fraction` | Fraction of the time with someone behind the robot along the trail, resting people included |
+| Task | `someone_behind_fraction` | Fraction of the time with someone behind the robot along the trail, resting people included, leaving out the time after a scripted overtake left nobody behind until someone is again (ADR 0017) |
+| Task | `someone_behind_any`, `someone_behind_excused_s` | The same fraction over all the time; the s left out |
 | Task | `stops_total`, `stops_evaluated`, `stops_correct`, `correct_stop_rate` | The leader's stops; those still going at their deadline; those where the robot had stopped within 20 m by then |
 | Safety | `min_gap`, `min_robot_caused_gap` | m, body to body: the smallest to anyone; the smallest while the robot approached them |
 | Safety | `robot_caused_close_s` | s within 1.5 m of someone, from the robot's first approach in each such stretch |

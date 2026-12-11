@@ -17,7 +17,10 @@ direction of motion, both predicted at constant velocity for HORIZON s, come wit
 of each other, body to body, and closer than now by more than SHRINK. Walking in single
 file at the same speed does not shrink the distance and does not count, however close;
 standing or going slower in someone's way does.
-Velocities are differences of positions VELOCITY_WINDOW s apart. Stretches of blocking
+Velocities are differences of positions VELOCITY_WINDOW s apart: 1 s, not 0.5 s, since a
+member drifting sideways while walking steadily 2 m behind the robot showed half-second
+speeds up to 0.2 m/s above their mean, and counted as blocked for 30 s an episode (ADR
+0017, note of 2026-12-11). Stretches of blocking
 someone are merged when at most MERGE apart, as interventions are (safety.py): a member
 walking behind the robot speeds up and falls back as it keeps its own gap, and the
 blocking flickers. A merged stretch that lasts longer than LONG counts once.
@@ -35,7 +38,7 @@ HORIZON = 3.0          # s of prediction (rule 4.3, "blocking")
 NEAR = 1.0             # m, body to body
 MOVING = 0.1           # m/s
 LONG = 3.0             # s
-VELOCITY_WINDOW = 0.5  # s
+VELOCITY_WINDOW = 1.0  # s
 SHRINK = 0.05          # m over the prediction
 HEADING = np.radians(45.0)
 TAUS = np.linspace(0.0, HORIZON, 16)

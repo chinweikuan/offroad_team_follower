@@ -13,11 +13,12 @@ from offroad_team.trail import Trail
 from offroad_metrics.compute import episode_row, write_csv
 from offroad_metrics.episode import GAP_LIMIT, Episode
 from offroad_metrics.task import (
-    in_range_fraction, leader_stops, someone_behind_fraction, task_metrics)
+    in_range_fraction, leader_stops, someone_behind_any, someone_behind_fraction,
+    task_metrics)
 
 DT = 0.1
-W, S, B, WT, R = (State.WALKING, State.STOPPED, State.BACKTRACKING, State.WAITING,
-                  State.RESTING)
+W, S, B, WT, R, OT = (State.WALKING, State.STOPPED, State.BACKTRACKING, State.WAITING,
+                      State.RESTING, State.OVERTAKING)
 
 
 def episode(robot_s, leader_s, leader_state, others=(), speed=None, time=None):
@@ -76,6 +77,43 @@ def test_someone_behind_counts_resting_members_and_the_leader():
     ep = episode(robot, leader, W, others=[(member, member_state)])
     # Behind: the resting member for 10 rows, nobody for 20, the leader for 10.
     assert someone_behind_fraction(ep) == pytest.approx(0.5, abs=0.03)
+
+
+def passing(state, at=10, rows=20):
+    """A member 2 m behind the robot (at s 10) who passes it at row `at`, 2 m ahead
+    after; their state."""
+    return np.r_[np.full(at, 8.0), np.full(rows - at, 12.0)], np.full(rows, state)
+
+
+def test_a_scripted_overtake_that_leaves_nobody_behind_is_excused():
+    ep = episode(np.full(20, 10.0), 30.0, W, others=[passing(OT)])
+    assert someone_behind_fraction(ep) == pytest.approx(1.0)
+    assert someone_behind_any(ep) == pytest.approx(0.5, abs=0.03)
+    assert task_metrics(ep)['someone_behind_excused_s'] == pytest.approx(1.0, abs=0.1)
+
+
+def test_being_passed_by_someone_walking_still_counts():
+    ep = episode(np.full(20, 10.0), 30.0, W, others=[passing(W)])
+    assert someone_behind_fraction(ep) == pytest.approx(0.5, abs=0.03)
+    # Nor backing past someone: the robot's own move.
+    robot = np.r_[np.full(10, 10.0), np.full(10, 7.0)]
+    ep = episode(robot, 30.0, W, others=[(np.full(20, 8.0), np.full(20, W))])
+    assert someone_behind_fraction(ep) == pytest.approx(0.5, abs=0.03)
+
+
+def test_only_when_nobody_is_left_behind_and_until_someone_is_again():
+    # Two overtake in turn; only after the second is nobody behind.
+    first, second = passing(OT, at=5), passing(OT, at=10)
+    ep = episode(np.full(20, 10.0), 30.0, W, others=[first, second])
+    assert someone_behind_fraction(ep) == pytest.approx(1.0)
+    # Then the robot passes someone resting, who is behind it again; then loses them by
+    # driving back past them (counted).
+    robot = np.r_[np.full(10, 10.0), np.full(5, 14.0), np.full(5, 12.0)]
+    resting = (np.full(20, 13.0), np.full(20, R))
+    overtaker = (np.r_[np.full(10, 8.0), np.full(10, 20.0)], np.full(20, OT))
+    ep = episode(robot, 30.0, W, others=[overtaker, resting])
+    # Behind: the overtaker for 10 rows, the resting member for 5, nobody for 5 (counted).
+    assert someone_behind_fraction(ep) == pytest.approx(0.75, abs=0.03)
 
 
 # Correct stops.
