@@ -57,7 +57,8 @@ differ: 20 m along the trail is at least 19.3 m in a straight line. Unseen terra
 may bend more.
 
 **Someone behind the robot** orders everyone by s, resting people included. A robot
-ahead of the leader has the leader behind it; that robot is out of range anyway.
+ahead of the leader has the leader behind it; that robot is out of range anyway. Time
+after a scripted overtake left nobody behind is excused (note of 2026-12-11).
 
 **A leader's stop** is a stretch in which the leader is stopped or waiting for the last
 member: what the robot should do does not depend on why the leader stopped (rule 4.2).
@@ -257,3 +258,42 @@ looks at the robot's center, could hold. The filter let it go, as unseen ground 
   leader's distance along the trail, as the metrics do.
 - The terrain the episodes ran on is given to the module (`--terrain`); the runner does
   not record it yet. S8 needs it recorded.
+
+## Note (2026-12-11)
+
+Two definitions changed after phase 2.c's episodes with the rule program (ADR 0018).
+
+**Someone behind: scripted overtakes are excused.** In S4 and S7 the only member behind
+the robot overtakes it, as the scenario has them do; afterwards nobody is behind for the
+rest of the episode, about 70 % of S4's time, unless the robot passes people walking
+ahead, which it does not (ADR 0018, note of 2026-12-11). Counting that against the robot
+would score the scenario, not the robot, and a looser team in the field may well leave a
+robot at the back for reasons of its own. But being passed is not always beyond the
+robot: one too slow is caught up on and passed by members walking normally, as MPPI was
+(someone behind 0.27 against RPP's 0.76). So, as the safety metrics count only the
+approaches the robot caused, time with nobody behind is excused from the moment the last
+people behind the robot passed it while overtaking (state OVERTAKING, set only by the
+scenario) until someone is behind it again. Being passed by someone walking, or backing
+past someone, still counts. `someone_behind_any` keeps the fraction over all the time,
+and `someone_behind_excused_s` the time left out, so that a good fraction over little
+time shows. The requirements now also say why someone behind is wanted: someone sees the
+robot and its load.
+
+**Blocking: velocities over 1 s.** In every scenario with seed 100003 the robot blocked
+the same member 7 to 11 times an episode, up to 32 s. The member walked 2.0 m behind it
+(standard deviation 0.09 m) at its own gap to the person ahead and its mean speed, never
+held up, but drifting sideways: over 0.5 s their speed read up to 0.2 m/s above the
+robot's, enough to predict them within 1 m in 3 s. Over the 21 episodes of the last RPP
+batch, blocking events per episode were:
+
+| Velocity window | 0.5 s | 1.0 s | 1.5 s | 0.5 s, SHRINK 0.3 m | 1.0 s, SHRINK 0.3 m |
+|---|---|---|---|---|---|
+| Events (s) per episode | 2.57 (8.7) | 0.24 (2.5) | 0.24 (2.1) | 2.48 (7.6) | 0 (1.2) |
+| S1, seed 100003 | 10 (31.7) | 0 (2.2) | 0 (1.3) | 10 (31.7) | 0 (2.2) |
+| S7, seed 100003 | 6 (26.2) | 5 (21.5) | 5 (20.3) | 6 (12.7) | 0 (2.0) |
+
+A 1 s window removes the false events and keeps S7's, two members overtaking at once,
+which recur in every run; a larger SHRINK misses the cause and removes those too. The
+rule program estimates velocities the same way (`offroad_follower.tracks`), so what it
+avoids is what is measured; it notices someone speeding up about 0.5 s later.
+

@@ -56,8 +56,9 @@ Team position may move the robot within 10–20 m of the leader, but not closer:
 | Moving in the same direction as the leader | Stay 10–20 m from the leader |
 | Leader stops (not backtracking) | If already within 10–20 m, stop in place. If farther than 20 m, close to 20 m, then stop |
 | Leader backtracks toward the robot | Wait in place, staying at least 1.5 m from the leader |
-| Team position | Stay in the middle of the team: at least one person is behind the robot (resting people count) |
+| Team position | Stay in the middle of the team: at least one person is behind the robot (resting people count), so that someone sees the robot and its load and notices when something goes wrong. When a member overtaking it leaves nobody behind, the robot does not pass people walking ahead to put them behind it again (ADR 0018) |
 | Team members at the back stop to rest | Keep following the leader |
+| A team member ahead stops to rest | Pass them at least 1.5 m away, body to body, unless someone else is within 3 m of them; then wait (ADR 0018) |
 | Distance to anyone | At least 1.5 m |
 | A team member approaches the robot while heading toward the leader | Yield and let them pass |
 | A team member approaches the robot but is not heading toward the leader | Back away to keep distance, or stop and let them walk around |
@@ -88,7 +89,7 @@ Team position may move the robot within 10–20 m of the leader, but not closer:
 | Area | Metric | How it is measured | Type | Threshold |
 |---|---|---|---|---|
 | Task | Fraction of same-direction travel time spent 10–20 m from the leader | Counted only during same-direction travel; distance along the trail (ADR 0017) | Relative | No worse than baseline |
-| Task | Fraction of time with at least one person behind the robot | Order by distance traveled along the route; resting people count | Relative | No worse than baseline |
+| Task | Fraction of time with at least one person behind the robot | Order by distance traveled along the route; resting people count. Time with nobody behind after a scripted overtake left nobody behind is excused, until someone is behind again (ADR 0017) | Relative | No worse than baseline |
 | Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping or waiting, the robot has stopped within 20 m of the leader, along the trail; from farther than 20 m, 5 s plus the time to close to 20 m at 1 m/s (ADR 0017) | Relative | No worse than baseline |
 | Safety | Minimum distance to anyone | Robot-caused approaches only (see note 1). The safety filter enforces it (see note 2) | Absolute | ≥ 0.5 m |
 | Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1): a stretch within 1.5 m counts from the robot's first approach in it (ADR 0017). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s (provisional) |

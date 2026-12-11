@@ -11,8 +11,8 @@ Every step it takes a View and returns a Plan, in two layers:
    | WAIT | The robot's place; backing away to WAIT_GAP behind the leader along the path | 0, or BACK_SPEED |
 
 2. Constraints tighten it, from the lowest priority of section 4.1 to the highest:
-   team position (here), then not blocking, not passing between two people and the
-   safety distance (constraints.py).
+   team position (here), then not blocking, passing a resting member, not passing
+   between two people and the safety distance (constraints.py).
 
 Team position: members follow the nearest person ahead of them, not the robot
 (offroad_team), so one walking behind the robot closes in on it whenever the robot is
@@ -32,7 +32,7 @@ import numpy as np
 from offroad_team.team import State
 
 from offroad_follower.constraints import (STANDOFF, Memory, keep_distance, not_blocking,
-                                          not_passing_between)
+                                          not_passing_between, pass_resting)
 from offroad_follower.leader_mode import Mode, ModeJudge, mode_of_state
 from offroad_follower.plan import Plan
 from offroad_follower.view import View
@@ -144,4 +144,5 @@ def keep_someone_behind(situation: Situation, plan: Plan) -> Plan:
 
 
 # From the lowest priority to the highest (section 4.1).
-CONSTRAINTS = (keep_someone_behind, not_blocking, not_passing_between, keep_distance)
+CONSTRAINTS = (keep_someone_behind, not_blocking, pass_resting, not_passing_between,
+               keep_distance)
