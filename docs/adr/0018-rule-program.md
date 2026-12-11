@@ -273,3 +273,63 @@ Phase 2.c connected the rule program to Nav2's controller (`offroad_control`,
   else, blocking was 8.0 s. These differences lie mostly within that variation, though a
   slower response to yield may add to it. Phase 2.f needs more seeds, or repeated runs,
   before it sets thresholds on blocking and stops.
+
+## Implementation note (2026-12-11): team position and resting members
+
+The 2.c episodes left S4, S6 and seed 100003 with poor numbers. Each had its own cause:
+
+- **S6: the robot waited behind a member resting ahead** for the whole rest, 20 to 60 s,
+  while the others walked around it: in range 0.38, someone behind 0.31. The
+  requirements did not say what to do. It now passes them (rule 4.2, new row): a member
+  resting on the path within 8 m ahead, with nobody else within 3 m of them, 2.5 m
+  beside their line (2.0 m body to body), at 0.5 m/s at most, until 2 m past; once past,
+  they are behind it. Never the leader. Three things were learned on the way:
+  - At 2.1 m beside them, yielding's distance, the safety distance stops the robot
+    alongside them, 1.6 m body to body; hence 2.5 m.
+  - The safety distance predicted the robot moving straight along the path, so it held
+    the robot behind them as it turned out. It now predicts along the route, which
+    blends to the plan's offset over 2 m (`route.py`).
+  - From 1.6 m, or 3.5 m, behind them the robot still came too close as it turned out,
+    and stopped. It now waits 5 m behind them and, from closer, backs up to there first.
+    It also passes while closing in on a stopped leader, who may be waiting for the one
+    resting, and lets someone walking up within 5 m behind go first.
+- **S4 and S7: after an overtake, nobody is behind.** The only member behind the robot
+  overtakes it, as the scenario has them do. The robot does not pass people walking to
+  put them behind it again: on a narrow trail a loaded robot overtaking walkers is
+  riskier and less natural than passing someone resting, and a looser team in the field
+  may leave it at the back for its own reasons. The metric excuses that time instead
+  (ADR 0017, note of 2026-12-11); the requirements now say why someone behind is wanted.
+- **Seed 100003: a member walking 2 m behind the robot counted as blocked**, up to 32 s
+  an episode, from noise in velocities over 0.5 s. The rule program's velocities are now
+  over 1 s, as the metrics' (ADR 0017).
+- **Not cutting over for someone close behind.** Yielding to a member already 1 m behind
+  turned the robot into them: 0.59 m body to body. Within 2 m it no longer cuts over.
+  Standing still instead made the robot stop in front of a member walking behind it and
+  start again, 39 s of blocking; it now keeps its plan: standing, they walk around it;
+  driving on, it drives on.
+
+Over the 21 episodes of S1 to S7, against the last batch of 2.c under the same metrics:
+
+| | 2.c | Now | Better / worse |
+|---|---|---|---|
+| In range | 0.862 | 0.874 | 6 / 4 |
+| Someone behind (excused) | 0.860 | 0.956 | 3 / 1 |
+| Correct stops | 5 / 7 | 6 / 7 | 1 / 0 |
+| Robot-caused minimum gap | 1.77 m | 1.91 m | 16 / 5 |
+| Robot-caused time within 1.5 m | 0.26 s | 0.06 s | 2 / 1 |
+| Stuck | 0.19 | 0 | 4 / 0 |
+| RMS jerk | 0.40 | 0.41 | 14 / 7 |
+| Blocking | 2.6 s | 7.0 s | 5 / 13 |
+
+S6 rose to 0.91 and 0.89 in range in two seeds of three; in the third the rest ended as
+the robot drew alongside. Left for the next round:
+
+- **Blocking rose**, in four episodes by 15 to 40 s. In S2, seed 100003, the member who
+  walked 2 m behind the robot now settles 1.5 m behind it (0.9 m body to body) after the
+  leader's stop, at their own gap to the person ahead and the robot's speed: never held
+  up, but close enough that any difference in speed predicts them within 1 m. The robot
+  has room ahead of it (3.8 m to the next member) and could move up. S6 and S7's rises
+  are not yet looked into.
+- In S7, seed 100001, after both overtakes the robot stays behind a member walking ahead
+  of it, out of range (0.41); in seed 100003 the robot came within 0.63 m of someone,
+  robot-caused.
