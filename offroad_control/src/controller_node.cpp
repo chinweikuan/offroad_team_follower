@@ -18,6 +18,13 @@
 // Ticks that come late, more than 1.5 periods of simulated time after the one before,
 // are counted as well: the timer can only keep its rate when the computation keeps up
 // with the simulation. The counts are logged when the node ends.
+//
+// Every command, zero ones included, changes from the one before by at most
+// max_linear_accel (m/s^2) and max_angular_accel (rad/s^2) times the simulated time since
+// it, and the linear acceleration itself by at most max_linear_jerk (m/s^3): a stop, a
+// start or a new speed limit becomes an S-curve instead of a step, which the robot felt
+// as jerk (2.c; acceleration_limit.hpp). Zero or less turns a limit off. The safety filter
+// after this node still stops the robot at once when it must.
 
 #include <chrono>
 #include <memory>
@@ -33,6 +40,7 @@
 #include "nav2_util/node_thread.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/msg/path.hpp"
+#include "offroad_control/acceleration_limit.hpp"
 #include "pluginlib/class_loader.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -60,6 +68,9 @@ public:
     declare_parameter("odom_topic", "/odom");
     declare_parameter("plan_topic", "plan");
     declare_parameter("speed_limit_topic", "speed_limit");
+    declare_parameter("max_linear_accel", 1.0);
+    declare_parameter("max_angular_accel", 3.0);
+    declare_parameter("max_linear_jerk", 2.0);
     costmap_ros_ = std::make_shared<nav2_costmap_2d::Costmap2DROS>(
       "local_costmap", std::string{get_namespace()}, "local_costmap",
       get_parameter("use_sim_time").as_bool());
@@ -97,6 +108,9 @@ protected:
     goal_checker_->initialize(node, "goal_checker", costmap_ros_);
 
     period_ = 1.0 / get_parameter("controller_frequency").as_double();
+    max_linear_accel_ = get_parameter("max_linear_accel").as_double();
+    max_angular_accel_ = get_parameter("max_angular_accel").as_double();
+    max_linear_jerk_ = get_parameter("max_linear_jerk").as_double();
     cmd_publisher_ = create_publisher<geometry_msgs::msg::Twist>(
       get_parameter("cmd_vel_topic").as_string(), 10);
     odom_subscription_ = create_subscription<nav_msgs::msg::Odometry>(
@@ -144,7 +158,8 @@ private:
   void tick()
   {
     const rclcpp::Time now = get_clock()->now();
-    if (last_tick_.nanoseconds() > 0 && (now - last_tick_).seconds() > 1.5 * period_) {
+    const double dt = last_tick_.nanoseconds() > 0 ? (now - last_tick_).seconds() : period_;
+    if (last_tick_.nanoseconds() > 0 && dt > 1.5 * period_) {
       ++late_ticks_;
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 10000,
         "%d late ticks so far, the last %.3f s after the one before", late_ticks_,
@@ -170,6 +185,10 @@ private:
         command = geometry_msgs::msg::Twist();
       }
     }
+    linear_ = limitRamp(linear_, command.linear.x, max_linear_accel_, max_linear_jerk_, dt);
+    command.linear.x = linear_.value;
+    command.angular.z = angular_ =
+      limitChange(angular_, command.angular.z, max_angular_accel_, dt);
     cmd_publisher_->publish(command);
   }
 
@@ -187,6 +206,11 @@ private:
   rclcpp::TimerBase::SharedPtr timer_;
 
   double period_{0.05};
+  double max_linear_accel_{1.0};
+  double max_angular_accel_{3.0};
+  double max_linear_jerk_{2.0};
+  Ramp linear_;  // the last linear command and its acceleration
+  double angular_{0.0};  // the last angular command
   nav_msgs::msg::Path plan_;
   bool new_plan_{false};
   double speed_limit_{0.0};

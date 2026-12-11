@@ -14,6 +14,8 @@ Each observation on /observation adds one row with what was latest at that momen
                     before the filter, NaN when there was none, and why the filter
                     changed it (offroad_msgs/SafetyFilter CAUSE_*); NaN and NO_FILTER
                     before the first
+    speed_limit     m/s, the latest /speed_limit (nav2_msgs/SpeedLimit) of the rule
+                    program (ADR 0018), NaN for methods without one and before the first
     robot_pose      true (x, y, z, roll, pitch, yaw) from /odom, for the metrics
     robot_twist     true (linear, angular) velocity
     people_ids, people_xyz, people_state
@@ -43,6 +45,7 @@ from pathlib import Path
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Twist
+from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import Odometry
 from offroad_msgs.msg import (
     EpisodeStatus, Observation, PersonArray, SafetyFilter, TeamEvent,
@@ -67,6 +70,7 @@ class RecorderNode(Node):
         self.cmd = NAN2
         self.cmd_raw = NAN2
         self.filter_cause = NO_FILTER
+        self.speed_limit = math.nan
         self.odom = None
         self.people = None  # {id: (x, y, z)}
         self.people_ids = None  # fixed by the first message
@@ -80,6 +84,7 @@ class RecorderNode(Node):
         self.create_subscription(Observation, '/observation', self.on_observation, 50)
         self.create_subscription(Twist, '/cmd_vel', self.on_cmd, 10)
         self.create_subscription(SafetyFilter, '/safety/filter', self.on_filter, 10)
+        self.create_subscription(SpeedLimit, '/speed_limit', self.on_speed_limit, 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.create_subscription(PersonArray, '/team/ground_truth', self.on_people, 10)
 
@@ -89,6 +94,9 @@ class RecorderNode(Node):
     def on_filter(self, msg: SafetyFilter):
         self.cmd_raw = (msg.raw_linear, msg.raw_angular)
         self.filter_cause = msg.cause
+
+    def on_speed_limit(self, msg: SpeedLimit):
+        self.speed_limit = msg.speed_limit
 
     def on_odom(self, msg: Odometry):
         self.odom = msg
@@ -134,6 +142,7 @@ class RecorderNode(Node):
             'cmd': self.cmd,
             'cmd_raw': self.cmd_raw,
             'filter_cause': self.filter_cause,
+            'speed_limit': self.speed_limit,
             'robot_pose': pose,
             'robot_twist': twist,
             'people_xyz': people,
