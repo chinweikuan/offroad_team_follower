@@ -20,6 +20,8 @@
   <exec_depend>offroad_perception</exec_depend>
   <exec_depend>offroad_observation</exec_depend>
   <exec_depend>offroad_safety</exec_depend>
+  <exec_depend>offroad_follower</exec_depend>
+  <exec_depend>offroad_control</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
   <test_depend>launch_testing</test_depend>

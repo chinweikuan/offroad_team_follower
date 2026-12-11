@@ -229,3 +229,47 @@ open, or got wrong:
   be harder to predict, and members may be behind.
 - **Safety distance** is kept at 1.6 m body to body, 0.1 m above the rule, with the speed
   limited to 0.5 m/s per meter beyond it while closing on someone.
+
+## Implementation note (2026-12-11)
+
+Phase 2.c connected the rule program to Nav2's controller (`offroad_control`,
+`offroad_follower`'s node) and chose the controller:
+
+- **Simulated time.** `controller_server` runs its loop on wall-clock time, and episodes
+  run about 17 times faster than real time. `offroad_control` calls the controller plugin
+  itself, every 0.05 s of simulated time, with its own local costmap. Ticks come late
+  when the computation falls behind the simulation: about 6 % of them with RPP, 12 % with
+  MPPI.
+- **The route lies at the robot's height.** The controllers transform it into the
+  robot's frame, which tilts on slopes; at height 0, 5.6 m above the robot, its points
+  came out meters behind it and RPP drove backward.
+- **RPP, not MPPI.** On the 21 episodes of S1 to S7, MPPI with the documented defaults
+  was the smoother (RMS jerk 0.28 against 0.55 m/s^3, steering reversals 0.05 against
+  0.24 a minute), but kept near 0.6 m/s under a limit of 1 m/s and fell behind: in range
+  0.47 of the time against 0.87, someone behind 0.27 against 0.76, correct stops 1 of 7
+  against 6 of 7. Its sampling noise `vx_std` at 0.2 explores too little to reach its top
+  speed (navigation2#4970). At 0.4 it kept up better (in range 0.77, correct stops 6 of
+  7), but lost its smoothness (RMS jerk 0.53, reversals 0.96 a minute), and still trailed
+  RPP on most task metrics. Small noise is smooth but slow, large noise fast but jittery.
+  MPPI's strengths, finding its own way around obstacles and weighing many objectives,
+  are the rule program's job here; the controller only has to hold the route and speed
+  it is given, which RPP does exactly and at half the computation.
+- **Where RPP's jerk came from.** The robot's own jerk follows its command's (correlation
+  0.65 over episodes; not the slope's changes, -0.3). With a steady command it is 0.20, the
+  floor of terrain and contact. Half of the squared jerk is in the worst 2 % of rows, and
+  62 % of those follow a jump of the rule program's speed limit (recorded since: the
+  recorder's `speed_limit`), from the team position set point, yielding, slowing near
+  people and mode changes.
+- **Acceleration and jerk limits in the controller node.** Limiting the acceleration
+  alone (1 m/s^2) hardly helped (0.53): a jump becomes a ramp, but the acceleration still
+  steps at its start and end. Smoothing the leader's pace in the rule program did not help
+  either (0.53) and was dropped. A jerk limit makes jumps S-curves: at 4 m/s^3 it seldom
+  binds (0.52); at 2 m/s^3 it took RMS jerk from 0.53 to 0.40, better in 20 episodes of
+  21. A stop from 1 m/s takes about 1.4 s.
+- **Run-to-run variation.** The same configuration run twice gave RMS jerk 0.55 and 0.53,
+  in range 0.87 and 0.84, but blocking 6.9 and 5.5 s per episode (2.2 and 1.0 events).
+  With the jerk limit blocking was 8.7 s, one more of 7 stops was missed and RPP reported
+  6 collisions ahead (2 in the repeat); with the limit at 4 m/s^3, which changed little
+  else, blocking was 8.0 s. These differences lie mostly within that variation, though a
+  slower response to yield may add to it. Phase 2.f needs more seeds, or repeated runs,
+  before it sets thresholds on blocking and stops.

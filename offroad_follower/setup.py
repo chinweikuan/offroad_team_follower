@@ -19,4 +19,9 @@ setup(
     maintainer_email='207046563+ChinWeiKuan@users.noreply.github.com',
     description='The rule program of the baseline and the teacher (ADR 0011, ADR 0018).',
     license='MIT',
+    entry_points={
+        'console_scripts': [
+            'follower = offroad_follower.follower_node:main',
+        ],
+    },
 )

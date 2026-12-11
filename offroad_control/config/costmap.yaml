@@ -1,0 +1,46 @@
+# The controller's own local costmap: the terrain map's costs, as the observation's costmap
+# (offroad_observation) has them, with inflation, which MPPI's cost critic and RPP's
+# collision check read.
+/**/sim_time_controller:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 20.0  # Hz of simulated time
+    cmd_vel_topic: /cmd_vel_raw
+    # Most change of the command, and of the linear acceleration, per second
+    # (controller_node.cpp); 2.c: stops, starts and new speed limits as S-curves.
+    max_linear_accel: 1.0   # m/s^2
+    max_angular_accel: 3.0  # rad/s^2
+    max_linear_jerk: 2.0    # m/s^3
+    goal_checker:
+      xy_goal_tolerance: 0.25
+      yaw_goal_tolerance: 3.15  # the heading at the end does not matter
+      stateful: false
+
+/**/local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      global_frame: odom
+      robot_base_frame: base_footprint
+      rolling_window: true
+      width: 8
+      height: 8
+      resolution: 0.15
+      # update_frequency counts real time, and the simulation runs about 17 times faster
+      # (offroad_costmap/config/costmap.yaml).
+      update_frequency: 100.0
+      publish_frequency: 2.0
+      initial_transform_timeout: 1000000.0  # s, as offroad_costmap
+      transform_tolerance: 0.3
+      footprint: "[[0.35, 0.26], [0.35, -0.26], [-0.35, -0.26], [-0.35, 0.26]]"
+      plugins: ["terrain_layer", "inflation_layer"]
+      terrain_layer:
+        plugin: "offroad_costmap::TerrainCostmapLayer"
+        grid_map_topic: /terrain/grid_map
+        slope_start_deg: 10.0
+        slope_lethal_deg: 35.0  # ADR 0016
+        lethal_step_m: 0.15  # ADR 0015
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0
