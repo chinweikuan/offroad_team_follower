@@ -1,6 +1,8 @@
 # MPPI (Nav2), with the documented defaults, within the stand-in's limits
 # (offroad_description: 1 m/s forward, 0.5 backward, 1.5 rad/s, 1 m/s^2). model_dt is the
-# node's period, 1 / controller_frequency.
+# node's period, 1 / controller_frequency. Two changes from the defaults (phase 2.c, ADR
+# 0018): vx_std 0.4 and CostCritic's weight 1.0, without which it kept near 0.6 m/s and
+# fell behind the leader. Not the chosen controller: RPP is (ADR 0018).
 /**/sim_time_controller:
   ros__parameters:
     controller_plugin: nav2_mppi_controller::MPPIController
@@ -9,7 +11,7 @@
       model_dt: 0.05
       batch_size: 1000
       iteration_count: 1
-      vx_std: 0.2
+      vx_std: 0.4  # 0.2 explores too little to reach vx_max 1.0 (navigation2#4970)
       wz_std: 0.4
       vx_max: 1.0
       vx_min: -0.5
@@ -37,7 +39,7 @@
       CostCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 3.81
+        cost_weight: 1.0  # 3.81 made slopes' costs slow it down
         critical_cost: 300.0
         consider_footprint: true
         collision_cost: 1000000.0

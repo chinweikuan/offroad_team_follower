@@ -12,6 +12,12 @@ local costmap, loads the controller and a goal checker with pluginlib, and every
 speed limit and publishes its command on `/cmd_vel_raw`, which goes through the safety
 filter (ADR 0014).
 
+Every command changes by at most `max_linear_accel` (1 m/s^2) and `max_angular_accel`
+(3 rad/s^2) per second, and the linear acceleration itself by at most `max_linear_jerk`
+(2 m/s^3): stops, starts and new speed limits become S-curves
+(`include/offroad_control/acceleration_limit.hpp`). It took a quarter off RPP's jerk
+(ADR 0018, note of 2026-12-11). The safety filter after the node still stops at once.
+
 The timer keeps its rate only while the computation keeps up with the simulation. The
 node counts late ticks (more than 1.5 periods after the one before) and controller
 failures, and logs the counts when it ends.
@@ -33,9 +39,9 @@ shadow mode will (ADR 0018).
 
 | File | |
 |---|---|
-| `config/costmap.yaml` | The node and its local costmap: 8 x 8 m, the terrain layer and inflation |
-| `config/rpp.yaml` | Regulated Pure Pursuit, within the stand-in's limits |
-| `config/mppi.yaml` | MPPI, with the documented defaults, within the stand-in's limits |
+| `config/costmap.yaml` | The node, its limits, and its local costmap: 8 x 8 m, the terrain layer and inflation |
+| `config/rpp.yaml` | Regulated Pure Pursuit, within the stand-in's limits: the chosen controller |
+| `config/mppi.yaml` | MPPI, with the documented defaults but two, within the stand-in's limits |
 
 ## Notes
 
@@ -44,4 +50,6 @@ shadow mode will (ADR 0018).
   0 with the robot 5.6 m lower came out meters off.
 - MPPI reads `controller_frequency` and refuses a period longer than its `model_dt`; its
   `prune_distance` must reach past its horizon (top speed times 56 x 0.05 s), or it keeps
-  well below the speed limit.
+  well below the speed limit. With `vx_std` at its default 0.2 it still kept near 0.6 m/s
+  under a limit of 1 m/s (navigation2#4970); at 0.4 it keeps up, but is no smoother than
+  RPP.
