@@ -45,7 +45,8 @@ Then, from the lowest priority to the highest (section 4.1):
    half its speed or stops. If it blocks them even standing, it yields to someone coming
    from behind (cuts over to 2.1 m beside their line, at 0.3 m/s, until they are 2 m
    past) and stands for someone coming from ahead. It does not cut over for someone
-   already within 2 m, body to body: they are stepping around it.
+   already within 2 m, body to body: they are stepping around it; someone there more
+   than 0.8 m to its side and walking on is passing it, and it slows to 0.3 m/s.
 3. **Passing a resting member** on the path within 8 m ahead, nobody else within 3 m of
    them: 2.5 m beside their line (2.0 m body to body), at 0.5 m/s, until 2 m past; from
    5 m behind them, backing up to there first. Someone walking up behind goes first. Not
@@ -67,7 +68,8 @@ Then, from the lowest priority to the highest (section 4.1):
   moving away unlimited; not passing between a pair, passing a pair on one side or far
   apart; slowing to let a member cut across, yielding to someone from behind and
   returning, the side to yield to, standing for someone from ahead, a member not heading
-  toward the leader, not cutting over for someone close behind; keeping ahead of someone
+  toward the leader, not cutting over for someone close behind, slowing for someone
+  passing beside and not keeping ahead of them; keeping ahead of someone
   closing in, not closer than 10 m, not for someone resting, slower or far; passing a
   resting member and returning, on the side away from them, while closing in on a
   stopped leader, after someone coming from behind, backing up for room, not beside
