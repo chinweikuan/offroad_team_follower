@@ -205,3 +205,37 @@ Two of the ends changed with the metrics (ADR 0017):
 
 With `trail` over S1 and seeds 100000 to 100019 the ends are as before: 16 at the time
 limit, 4 at the route's end. The decision is unchanged.
+
+## Implementation note (2026-12-12, the rule program's start)
+
+**The rule program's controller was not ready at the start.** The monitor started an
+episode once the robot's pose, the people, the detections, an observation with terrain,
+and the team, recorder and safety filter nodes were there. The rule program's controller
+node (`offroad_control`, ADR 0018) activates its costmap first, which waits for the
+robot's transforms; in a third to a half of the episodes it was still waiting at the
+start, and the robot sent no command for 3 to 13 s while the team walked off. Over the
+21 episodes of S1 to S7 with RPP:
+
+| Batch | Episodes without a command after the start | Longest |
+|---|---|---|
+| Phase 2.c, RPP | 11 | 6.7 s |
+| Phase 2.c, jerk limit | 7 | 13.1 s |
+| Phase 2.c follow-up (#39) | 9 | 6.4 s |
+| With the fix, twice | 0 | |
+
+The monitor now also waits, for the rule program's methods, for a first command on
+`/cmd_vel_raw`: the controller publishes zero commands from the moment it is active
+(`require_command`, set by the episode launch for `rules_*`). `trail` and `forward` send
+commands only once the episode has started, and start within a second anyway.
+
+With the fix, the same configuration run twice gave the same mean range (0.874),
+someone behind (0.956), correct stops (6 of 8) and robot-caused minimum gap (1.92 m), and
+RMS jerk 0.443 and 0.446; blocking still varied, 6.5 and 7.4 s per episode. Before it,
+two such runs differed by 0.03 in range and 1.4 s in blocking (ADR 0018, note of
+2026-12-11). RMS jerk is about 0.03 higher than the batch of #39, as the robot now
+starts with the team.
+
+The numbers of phase 2.c and its follow-up (ADR 0017 and 0018, notes of 2026-12-11)
+were measured with this fault. They are left as they are; the comparisons in them
+paired the same episodes, and later batches start cleanly.
+
