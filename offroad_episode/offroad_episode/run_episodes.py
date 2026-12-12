@@ -68,9 +68,11 @@ def git_commit() -> str:
 
 
 class Runner:
-    def __init__(self, out: Path, method: str, timeout: float, real_time_factor: str):
+    def __init__(self, out: Path, method: str, timeout: float, real_time_factor: str,
+                 launch_args: tuple[str, ...] = ()):
         self.out = out
         self.method = method
+        self.launch_args = tuple(launch_args)
         self.timeout = timeout
         self.real_time_factor = real_time_factor
         self.commit = git_commit()
@@ -84,7 +86,7 @@ class Runner:
         command = ['ros2', 'launch', 'offroad_episode', 'episode.launch.py',
                    f'scenario:={scenario}', f'seed:={seed}', f'method:={self.method}',
                    f'output_dir:={self.out}', f'episode:={name}',
-                   f'real_time_factor:={self.real_time_factor}']
+                   f'real_time_factor:={self.real_time_factor}', *self.launch_args]
         statuses = []
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         # A fresh subscription per episode, so nothing of the last episode is received.
@@ -94,7 +96,7 @@ class Runner:
         launch = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env,
                                   start_new_session=True)
         result = {'scenario': scenario, 'seed': seed, 'method': self.method,
-                  'commit': self.commit}
+                  'launch_args': list(self.launch_args), 'commit': self.commit}
         try:
             while True:
                 rclpy.spin_once(self.node, timeout_sec=0.2)
@@ -153,6 +155,8 @@ def main():
     parser.add_argument('--timeout', type=float, default=180.0,
                         help='s of real time per episode')
     parser.add_argument('--real-time-factor', default='0', help='0 runs as fast as it can')
+    parser.add_argument('--launch-args', nargs='*', default=[],
+                        help='more name:=value arguments for episode.launch.py, recorded')
     parser.add_argument('--skip-done', action='store_true',
                         help='skip episodes that already have a .json')
     args = parser.parse_args()
@@ -160,7 +164,8 @@ def main():
     args.out = args.out.resolve()
     rclpy.init()
     try:
-        runner = Runner(args.out, args.method, args.timeout, args.real_time_factor)
+        runner = Runner(args.out, args.method, args.timeout, args.real_time_factor,
+                        args.launch_args)
         for scenario in args.scenarios:
             for seed in parse_seeds(args.seeds):
                 if args.skip_done and (args.out / f'{scenario}_{seed}.json').exists():

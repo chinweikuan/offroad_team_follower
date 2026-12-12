@@ -10,12 +10,20 @@ robot's frame, which tilts with the slope; a route at height 0 with the robot 5.
 and rolled 9.5 degrees came out up to meters off, the carrot behind the robot, and RPP
 backed up the whole episode.
 
-Inputs, for now (phase 2.c), the interim ones of the controller's trial: the trail, and
-everyone's true position and script state from /team/ground_truth, with velocities
-differenced from the positions. Phases 2.d and 2.e give the baseline and the teacher
-their own (ADR 0018).
+Inputs, by the parameter `inputs`:
+
+- `truth`, the interim ones of the controller's trial (phase 2.c), until the teacher's
+  (phase 2.e): the trail, and everyone's true position and script state from
+  /team/ground_truth, with velocities differenced from the positions.
+- `baseline` (phase 2.d, baseline.py): the leader from the beacon (its true position on
+  /team/ground_truth, ADR 0009), the path of breadcrumbs it leaves, the people from the
+  detector (/team/detections, in the robot's frame), remembered `memory_time` s out of
+  sight, and no script states. Detections are placed in odom with the robot's pose in
+  TF at their stamp, the pose the detector computed them from: the latest pose, from a
+  turning robot, put someone standing still 0.27 m off, fast enough to seem walking.
 """
 
+import collections
 import math
 
 import rclpy
@@ -23,15 +31,18 @@ from geometry_msgs.msg import PoseStamped
 from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path as PathMsg
-from offroad_msgs.msg import EpisodeStatus, PersonArray
+from offroad_msgs.msg import EpisodeStatus, PersonArray, PersonDetectionArray
 from offroad_team.team import LEADER_ID, WARMUP, State
 from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.time import Time
 from std_msgs.msg import String
+from tf2_ros import Buffer, TransformException, TransformListener
 
+from offroad_follower.baseline import MEMORY_TIME, BaselineInputs
 from offroad_follower.route import route
 from offroad_follower.rules import RuleProgram
 from offroad_follower.tracks import Tracks
@@ -45,6 +56,15 @@ class FollowerNode(Node):
         super().__init__('follower')
         terrain = self.declare_parameter('terrain', DEFAULT).value
         self.trail = Trail(DemTerrain(terrain).trail)
+        self.inputs = self.declare_parameter('inputs', 'truth').value
+        if self.inputs not in ('truth', 'baseline'):
+            raise ValueError(f'inputs {self.inputs}: expected truth or baseline')
+        self.baseline = BaselineInputs(
+            float(self.declare_parameter('memory_time', MEMORY_TIME).value))
+        self.detections = {}  # id -> (x, y) in odom
+        self.pending_detections = collections.deque(maxlen=5)
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
         self.program = RuleProgram()
         self.tracks = Tracks()
         self.start = None
@@ -55,6 +75,9 @@ class FollowerNode(Node):
         self.create_subscription(EpisodeStatus, '/episode/status', self.on_status, latched)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.create_subscription(PersonArray, '/team/ground_truth', self.on_people, 10)
+        if self.inputs == 'baseline':
+            self.create_subscription(PersonDetectionArray, '/team/detections',
+                                     self.on_detections, 10)
         self.plan_publisher = self.create_publisher(PathMsg, 'plan', 1)
         self.limit_publisher = self.create_publisher(SpeedLimit, 'speed_limit', 1)
         self.reasons_publisher = self.create_publisher(String, 'reasons', 10)
@@ -74,25 +97,63 @@ class FollowerNode(Node):
     def on_people(self, msg: PersonArray):
         self.people = msg.people
 
+    def on_detections(self, msg: PersonDetectionArray):
+        self.pending_detections.append(msg)
+
+    def place_detections(self):
+        """The newest detections TF can place, into odom with the pose at their time.
+        Detections often arrive before TF has that pose: they wait for a later step,
+        and the last ones placed stand until then."""
+        pending = list(self.pending_detections)
+        for k in range(len(pending) - 1, -1, -1):  # the newest first
+            msg = pending[k]
+            try:
+                transform = self.tf_buffer.lookup_transform(
+                    'odom', msg.header.frame_id, Time.from_msg(msg.header.stamp)).transform
+            except TransformException:
+                continue
+            q, p = transform.rotation, transform.translation
+            yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                             1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+            c, s = math.cos(yaw), math.sin(yaw)
+            self.detections = {d.id: (p.x + c * d.x - s * d.y, p.y + s * d.x + c * d.y)
+                               for d in msg.detections}
+            self.pending_detections = collections.deque(pending[k + 1:], maxlen=5)
+            return
     def on_timer(self):
         now = self.get_clock().now().nanoseconds * 1e-9
         if self.start is None or self.pose is None or not self.people:
             return
-        self.tracks.update(now, {p.id: (p.position.x, p.position.y) for p in self.people})
-        if now < self.start + WARMUP:
+        if self.inputs == 'baseline':
+            view = self.baseline_view(now)
+        else:
+            view = self.truth_view(now)
+        if view is None:
             return
-        people = {p.id: PersonView(p.id, p.position.x, p.position.y,
-                                   *self.tracks.velocity(p.id), State(p.state))
-                  for p in self.people}
-        view = View(now, self.pose, self.trail, people[LEADER_ID],
-                    tuple(v for pid, v in sorted(people.items()) if pid != LEADER_ID))
         plan = self.program.step(view)
-        robot_s, robot_d = self.trail.project(self.pose[0], self.pose[1])
-        self.publish(route(self.trail, plan, robot_s, robot_d), plan.speed)
+        robot_s, robot_d = view.path.project(self.pose[0], self.pose[1])
+        self.publish(route(view.path, plan, robot_s, robot_d), plan.speed)
         reasons = '; '.join(plan.reasons)
         if reasons != self._last_reasons:
             self.reasons_publisher.publish(String(data=f'{now:.1f} {reasons}'))
             self._last_reasons = reasons
+
+    def truth_view(self, now: float) -> View | None:
+        self.tracks.update(now, {p.id: (p.position.x, p.position.y) for p in self.people})
+        if now < self.start + WARMUP:
+            return None
+        people = {p.id: PersonView(p.id, p.position.x, p.position.y,
+                                   *self.tracks.velocity(p.id), State(p.state))
+                  for p in self.people}
+        return View(now, self.pose, self.trail, people[LEADER_ID],
+                    tuple(v for pid, v in sorted(people.items()) if pid != LEADER_ID))
+
+    def baseline_view(self, now: float) -> View | None:
+        leader = next(p for p in self.people if p.id == LEADER_ID)  # the beacon
+        self.place_detections()
+        seen = {pid: xy for pid, xy in self.detections.items() if pid != LEADER_ID}
+        view = self.baseline.view(now, self.pose, (leader.position.x, leader.position.y), seen)
+        return view if now >= self.start + WARMUP else None
 
     def publish(self, poses, speed: float):
         stamp = self.get_clock().now().to_msg()

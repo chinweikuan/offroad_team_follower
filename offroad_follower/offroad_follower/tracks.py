@@ -12,14 +12,18 @@ WINDOW = VELOCITY_WINDOW  # s, as the metrics: what the rules avoid is what is m
 
 
 class Tracks:
-    def __init__(self, window: float = WINDOW):
+    def __init__(self, window: float = WINDOW, keep: float = 0.0):
+        """keep: s someone out of sight keeps their history. Seen again within it, their
+        velocity spans the gap, from their last position before it; after it, or with 0,
+        they start again from zero."""
         self.window = window
+        self.keep = keep
         self._history: dict[int, deque] = {}
 
     def update(self, time: float, positions: dict[int, tuple[float, float]]) -> None:
-        """Positions of everyone seen at time; anyone not among them is forgotten."""
+        """Positions of everyone seen at time."""
         for pid in list(self._history):
-            if pid not in positions:
+            if pid not in positions and time - self._history[pid][-1][0] > self.keep - 1e-9:
                 del self._history[pid]
         for pid, (x, y) in positions.items():
             history = self._history.setdefault(pid, deque())

@@ -10,7 +10,8 @@ run_episodes stops the launch then, which makes the recorder save. method select
 drives the robot, through the safety filter (ADR 0014): none (it stands still), forward
 (straight ahead at 0.5 m/s, to check the filter), trail (along the trail's center line
 at 0.6 m/s, to check the terrain), or the rule program with Nav2's RPP or MPPI
-controller on interim inputs (rules_rpp, rules_mppi; ADR 0018, phase 2.c).
+controller on interim inputs (rules_rpp, rules_mppi; ADR 0018, phase 2.c), or on the
+baseline's (baseline_rpp, baseline_mppi; phase 2.d).
 """
 
 from launch import LaunchDescription
@@ -22,7 +23,8 @@ from offroad_team.episode import make_episode
 from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
 
-METHODS = ('none', 'forward', 'trail', 'rules_rpp', 'rules_mppi')
+METHODS = ('none', 'forward', 'trail', 'rules_rpp', 'rules_mppi', 'baseline_rpp',
+           'baseline_mppi')
 
 
 def include(package, name, arguments):
@@ -48,12 +50,17 @@ def launch_setup(context):
         'trail': [Node(package='offroad_episode', executable='trail', output='screen',
                        parameters=[{'use_sim_time': True, 'terrain': terrain}])],
     }
-    for controller in ('rpp', 'mppi'):
-        methods[f'rules_{controller}'] = [
-            Node(package='offroad_follower', executable='follower', output='screen',
-                 parameters=[{'use_sim_time': True, 'terrain': terrain}]),
-            include('offroad_control', 'controller.launch.py', {'controller': controller}),
-        ]
+    # rules_*: the rule program on true inputs (phase 2.c); baseline_*: on the baseline's
+    # (phase 2.d, offroad_follower.baseline), remembering people memory_time s.
+    for inputs, prefix in (('truth', 'rules'), ('baseline', 'baseline')):
+        for controller in ('rpp', 'mppi'):
+            methods[f'{prefix}_{controller}'] = [
+                Node(package='offroad_follower', executable='follower', output='screen',
+                     parameters=[{'use_sim_time': True, 'terrain': terrain, 'inputs': inputs,
+                                  'memory_time': float(arg('memory_time'))}]),
+                include('offroad_control', 'controller.launch.py',
+                        {'controller': controller}),
+            ]
     return [
         include('offroad_worlds', 'world.launch.py', {
             'terrain': terrain, 'real_time_factor': arg('real_time_factor'),
@@ -70,7 +77,7 @@ def launch_setup(context):
         # The rule program's controller takes seconds to activate (offroad_control).
         Node(package='offroad_episode', executable='episode_monitor', output='screen',
              parameters=[{'use_sim_time': True, 'terrain': terrain,
-                          'require_command': method.startswith('rules_')}]),
+                          'require_command': method.startswith(('rules_', 'baseline_'))}]),
     ]
 
 
@@ -84,6 +91,8 @@ def generate_launch_description():
         DeclareLaunchArgument('output_dir', default_value='/tmp/offroad_episodes'),
         DeclareLaunchArgument('episode', default_value='',
                               description='file name without .npz; empty for <scenario>_<seed>'),
+        DeclareLaunchArgument('memory_time', default_value='30.0',
+                              description='s the baseline remembers people out of sight'),
         DeclareLaunchArgument('real_time_factor', default_value='0',
                               description='0 runs as fast as it can'),
         OpaqueFunction(function=launch_setup),
