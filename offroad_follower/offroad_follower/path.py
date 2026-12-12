@@ -18,9 +18,13 @@ from typing import Protocol
 
 import numpy as np
 
-SPACING = 0.2  # m between breadcrumbs
+SPACING = 1.0  # m between breadcrumbs: the leader drifts sideways at up to 0.4 m/s,
+#                and starting off, slower forward than that, 0.2 m apart they turned the
+#                path 80 degrees at once; the robot stopped in the bend (phase 2.d)
 REJOIN = 2.5  # m from the path: a leader this close is on it
-KEEP_BEHIND = 5.0  # m of path kept behind the robot
+KEEP_BEHIND = 10.0  # m of path kept behind the robot: team position looks 8 m back
+#                     (rules.py), and someone farther behind than the path's start
+#                     would project onto it, nearer than they are
 
 
 class Path(Protocol):
@@ -32,13 +36,15 @@ class Path(Protocol):
 
 
 class Breadcrumbs:
-    def __init__(self, robot_xy, leader_xy):
-        """The path starts as a straight line from the robot to the leader: at the start
-        of an episode the team stands in single file on the trail with the robot in it
-        (requirements, section 6), and nothing better is known yet."""
-        a, b = np.asarray(robot_xy, dtype=float), np.asarray(leader_xy, dtype=float)
-        n = max(2, int(np.ceil(np.hypot(*(b - a)) / SPACING)) + 1)
-        self.xy = np.linspace(a, b, n)
+    def __init__(self, *points):
+        """The path starts as the line through points, the last the leader's position,
+        with breadcrumbs SPACING apart or less along each piece."""
+        corners = np.asarray(points, dtype=float)
+        pieces = [corners[:1]]
+        for a, b in zip(corners[:-1], corners[1:]):
+            n = max(1, int(np.ceil(np.hypot(*(b - a)) / SPACING)))
+            pieces.append(np.linspace(a, b, n + 1)[1:])
+        self.xy = np.vstack(pieces)
         self.s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(self.xy, axis=0).T))])
 
     @property
@@ -85,12 +91,17 @@ class Breadcrumbs:
         return np.arctan2(ty, tx)
 
     def project(self, x: float, y: float) -> tuple[float, float]:
-        """(s, d) of the nearest point on the path to (x, y)."""
+        """(s, d) of the nearest point on the path to (x, y). Past the far end, along the
+        last segment's line: the leader is usually up to SPACING beyond it, and their s
+        would otherwise move in steps of a breadcrumb, SPACING or more, as the path grows,
+        the gap to them and the speed following it with them (phase 2.d)."""
         a = self.xy[:-1]
         ab = np.diff(self.xy, axis=0)
         p = np.array([x, y], dtype=float)
         t = np.clip(np.einsum('ij,ij->i', p - a, ab)
                     / np.maximum(np.einsum('ij,ij->i', ab, ab), 1e-12), 0.0, 1.0)
+        t[-1] = max(t[-1], float(np.dot(p - a[-1], ab[-1])
+                                 / max(float(np.dot(ab[-1], ab[-1])), 1e-12)))
         nearest = a + t[:, None] * ab
         k = int(np.argmin(np.hypot(*(p - nearest).T)))
         s = float(self.s[k] + t[k] * (self.s[k + 1] - self.s[k]))

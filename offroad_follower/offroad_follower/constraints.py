@@ -21,9 +21,15 @@ path, turned toward the plan's offset as the route blends to it over BLEND.
     walk around it; driving on, it does not stop in front of them. Stopping there made a
     member walking 2 m behind it close in, and the robot stop and go, blocked 39 s.
   - someone already passing beside it, within YIELD_TOO_CLOSE and more than BESIDE to
-    its side, walking on: it slows to YIELD_SPEED, so that they get by quickly. Keeping
-    its plan, the robot kept ahead of an overtaking member at their speed, side by side
-    0.44 m apart (S7).
+    its side, walking on, and alongside, their front past its rear, or still behind it
+    but OVERTAKING_GAIN faster than its plan: it stands until they are by. Keeping its
+    plan, the robot kept ahead of an overtaking member at their speed, side by side
+    0.44 m apart (S7); driving on at YIELD_SPEED, on a bend of the leader's line, it
+    turned toward one and came within 0.32 m of them (phase 2.d). Someone behind at about its pace is not
+    passing: following the leader's line, up to 0.5 m off the trail's center, the robot
+    had members drifting 1 m to its side, who then counted as passing and not as behind
+    it; it slowed, and they passed (phase 2.d). Without the gain, the robot kept ahead
+    of overtakers until they came alongside, blocking them 1.3 s longer per episode.
   - someone coming from ahead (a member walking back): it stands, and they walk around
     it (rule 4.2 lets it stop for a member not heading toward the leader).
 - Passing a resting member (rule 4.2): a member resting on the path within PASS_AHEAD
@@ -72,6 +78,8 @@ YIELD_DONE = 2.0  # m past the robot along the path, center to center
 YIELD_MOVING = 0.1  # m/s along the path: someone slower has stopped coming
 SAME_LINE = 0.2  # m: someone this close to the robot's line is right behind it
 YIELD_TOO_CLOSE = 2.0  # m, body to body: someone this close behind is let walk around
+ALONGSIDE = HALF_LENGTH + PERSON_RADIUS  # m along the path, center to center, behind it
+OVERTAKING_GAIN = 0.3  # m/s faster along the path than the robot's plan
 BESIDE = 0.8  # m between the robot's line and theirs: someone farther aside is passing it,
 #               between people's drift of 0.5 m and their 1.1 m beside it to pass
 #               (offroad_team): at 0.5 m a member drifting behind the robot counted as
@@ -108,8 +116,9 @@ def velocity(situation, plan: Plan, speed: float) -> np.ndarray:
     return sign * speed * np.array([np.cos(h), np.sin(h)])
 
 
-def passing_beside(situation) -> list[int]:
-    """Indices in view.people of members passing beside the robot, walking on."""
+def passing_beside(situation, speed: float) -> list[int]:
+    """Indices in view.people of members passing beside the robot, walking on; speed:
+    the robot's plan."""
     view = situation.view
     pose = np.asarray(view.robot, dtype=float)
     px = np.array([p.x for p in view.people])
@@ -118,23 +127,32 @@ def passing_beside(situation) -> list[int]:
     return [k for k, p in enumerate(view.people)
             if p.id != LEADER_ID and gaps[k] < YIELD_TOO_CLOSE
             and abs(situation.people_d[k] - situation.robot_d) > BESIDE
+            and (situation.people_s[k] > situation.robot_s - ALONGSIDE
+                 or situation.people_along[k] > speed + OVERTAKING_GAIN)
             and situation.people_along[k] > YIELD_MOVING]
 
 
 def not_blocking(situation, plan: Plan) -> Plan:
     view = situation.view
     memory = situation.memory
+    beside = passing_beside(situation, plan.speed)
+
+    def stand_for_beside(plan):
+        if not beside:
+            return plan
+        return plan.limit(f'not blocking: {_names([view.people[k].id for k in beside])} '
+                          'passing beside, standing', speed=0.0)
+
     if memory.yield_to is not None:
         k = next((i for i, p in enumerate(view.people) if p.id == memory.yield_to), None)
         if (k is None or situation.people_s[k] > situation.robot_s + YIELD_DONE
                 or situation.people_along[k] < YIELD_MOVING):
             memory.yield_to = None
         else:
-            return _yield(situation, plan, memory.yield_to)
-    beside = passing_beside(situation)
-    if beside:
-        plan = plan.limit(f'not blocking: {_names([view.people[k].id for k in beside])} '
-                          f'passing beside, {YIELD_SPEED:.2f} m/s', speed=YIELD_SPEED)
+            # Cutting over while someone passes beside turned into them (0.31 m, S7,
+            # phase 2.d): it stands until they are by, then cuts over on.
+            return stand_for_beside(_yield(situation, plan, memory.yield_to))
+    plan = stand_for_beside(plan)
     way = []
     if situation.mode == Mode.FOLLOW:
         way.append(view.leader)

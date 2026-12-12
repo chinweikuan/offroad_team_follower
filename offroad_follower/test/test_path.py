@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from offroad_follower.path import KEEP_BEHIND, Breadcrumbs
+from offroad_follower.path import KEEP_BEHIND, SPACING, Breadcrumbs
 
 
 def walk(path, xs, y=0.0):
@@ -23,9 +23,10 @@ def test_grows_where_the_leader_walks_and_measures_along_it():
     for y in np.arange(0.2, 6.01, 0.2):
         path.add(15.0, y)
     s = walk(path, np.arange(14.8, -0.01, -0.2), y=6.0)[-1]
-    assert s == pytest.approx(36.0, abs=0.05)
+    # Breadcrumbs SPACING apart cut the corners a little.
+    assert s == pytest.approx(36.0, abs=0.4)
     # 6 m apart in a straight line, 36 m along the path.
-    assert path.project(0.0, 6.0)[0] - path.project(0.0, 0.0)[0] == pytest.approx(36.0, abs=0.1)
+    assert path.project(0.0, 6.0)[0] - path.project(0.0, 0.0)[0] == pytest.approx(36.0, abs=0.4)
     assert np.degrees(path.heading(s)) == pytest.approx(180.0)
 
 
@@ -51,7 +52,13 @@ def test_is_cut_behind_the_robot_and_keeps_its_distances():
     path = Breadcrumbs((0.0, 0.0), (15.0, 0.0))
     walk(path, np.arange(15.2, 40.01, 0.2))
     path.cut(20.0)
-    assert 20.0 - KEEP_BEHIND - 0.21 <= path.start <= 20.0 - KEEP_BEHIND
+    assert 20.0 - KEEP_BEHIND - SPACING - 0.01 <= path.start <= 20.0 - KEEP_BEHIND
     assert path.project(30.0, 0.5) == pytest.approx((30.0, 0.5))
     path.cut(1000.0)
     assert len(path.s) == 2
+
+
+def test_past_the_far_end_s_goes_on_along_the_last_segment():
+    path = Breadcrumbs((0.0, 0.0), (10.0, 0.0))
+    assert path.project(10.15, 0.3) == pytest.approx((10.15, 0.3))
+    assert path.point(10.15) == pytest.approx([10.0, 0.0])  # point still stops at the end

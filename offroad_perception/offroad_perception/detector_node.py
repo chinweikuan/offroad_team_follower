@@ -84,11 +84,16 @@ class DetectorNode(Node):
                        for p in msg.people]
 
     def on_timer(self):
-        pose = self.lookup_pose()
-        if pose is None or self.people is None:
+        looked_up = self.lookup_pose()
+        if looked_up is None or self.people is None:
             return
+        pose, stamp = looked_up
         out = PersonDetectionArray()
-        out.header.stamp = self.get_clock().now().to_msg()
+        # The time of the pose the detections were computed from, not now: consumers
+        # place them in the world with the pose at this time, and the latest pose in TF
+        # may be older than now. With the newer pose, a robot turning at 0.36 rad/s put
+        # someone standing 4.8 m away 0.27 m off (phase 2.d).
+        out.header.stamp = stamp
         out.header.frame_id = self.robot_frame
         out.detections = [
             PersonDetection(id=d.id, zone=d.zone, x=float(d.x), y=float(d.y))
@@ -99,19 +104,23 @@ class DetectorNode(Node):
         if len(self.pending) == self.pending.maxlen:
             self.publisher.publish(self.pending.popleft())
 
-    def lookup_pose(self) -> Pose | None:
+    def lookup_pose(self):
+        """The latest pose in TF, and its time."""
         try:
-            robot = self.tf_buffer.lookup_transform(
-                self.world_frame, self.robot_frame, Time()).transform
+            stamped = self.tf_buffer.lookup_transform(
+                self.world_frame, self.robot_frame, Time())
             sensor = self.tf_buffer.lookup_transform(
-                self.world_frame, self.sensor_frame, Time()).transform
+                self.world_frame, self.sensor_frame,
+                Time.from_msg(stamped.header.stamp)).transform
         except TransformException as error:
             self.get_logger().warn(f'no pose: {error}', throttle_duration_sec=5.0)
             return None
+        robot = stamped.transform
         q = robot.rotation
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
         t = sensor.translation
-        return Pose(robot.translation.x, robot.translation.y, yaw, t.x, t.y, t.z)
+        return (Pose(robot.translation.x, robot.translation.y, yaw, t.x, t.y, t.z),
+                stamped.header.stamp)
 
 
 def main():

@@ -367,3 +367,113 @@ Over the 21 episodes of S1 to S7, against the same rule program on the same star
 
 Left: S7, seed 100001, after both overtakes the robot stays behind a member walking ahead
 of it, out of range (0.42), as in S4 (note of 2026-12-11).
+
+## Implementation note (2026-12-12): the baseline's inputs (phase 2.d)
+
+The baseline builds its View from the beacon (the leader's position), the detector
+(people within 3 m all around and 3 to 20 m ahead, occluded by people and terrain, with
+their IDs) and its own pose (`baseline.py`; the follower node's `inputs:=baseline`, the
+methods `baseline_rpp` and `baseline_mppi`). Its first episodes exposed faults in the
+inputs, which were bugs, and in the shared rule program, which the teacher had hidden.
+The baseline was fixed until no failure in a full run came from a bug; what still
+separates it from the teacher is listed below as limits.
+
+**Memory.** People out of sight are remembered for 30 s. Most are hidden behind someone
+ahead in single file, or 3 m or more behind the robot. They are carried on at the team's
+pace: someone walking when last seen moves along the path as far as the leader's
+farthest point has moved since, someone standing stays. A velocity that fades instead
+(first try) left those hidden ahead behind the member in front of them, and the rules
+then saw a pair too close to pass between, and someone beside a resting member. Tracks
+keep a person's history through a gap, so that someone at the edge of the near zone does
+not restart from zero speed. Memory 0 s against 30 s over S1 to S7 x 3 seeds:
+
+| | 30 s | 0 s | 0 s better / worse |
+|---|---|---|---|
+| In range | 0.918 | 0.850 | 1 / 9 |
+| Someone behind | 0.959 | 0.869 | 0 / 7 |
+| Stuck (on terrain) | 0 | 3 | |
+| Closest to anyone | 1.02 m | 0.90 m | 8 / 11 |
+| Robot-caused closest | 1.91 m | 1.96 m | 12 / 9 |
+
+30 s is kept. Only 0 and 30 s were run: 30 s is better than none, not shown best.
+
+**Bugs fixed.**
+
+- Detections were placed in the world with the robot's latest pose, not the one they
+  were computed from: turning at 0.36 rad/s, the robot put someone standing 4.8 m away
+  0.27 m off, fast enough to seem walking. The detector now stamps them with the time of
+  its pose, and the follower node places them with the pose in TF at that time,
+  waiting a step when TF does not have it yet.
+- The path grew a breadcrumb at a time: the leader's s and the team's pace moved in
+  steps, the pace off by up to 0.26 m/s. Projection now goes on past the far end along
+  the last segment.
+- Breadcrumbs 0.2 m apart turned the path 80 degrees where the leader started off,
+  drifting sideways faster than walking forward; the robot stopped in the bend. They
+  are now 1 m apart.
+- Before the leader has walked, the path was the straight line to them, up to 1.2 m off
+  the trail: the robot drove beside the people for 30 s. It now runs through everyone
+  seen, in order (the team starts in single file, requirements section 6).
+- Path kept behind the robot: 10 m, not 5 m, as team position looks 8 m back.
+
+**The rule program**, for both (ADR 0011: they change together):
+
+- Team position's pull grows with how fast someone behind gains, up to 0.15 m/s, instead
+  of switching at 0.05 m/s; someone at the robot's pace switched it every step.
+- Someone walking within 3 m behind is held back by the robot and does not gain: between
+  10 and 15 m of the leader the robot now keeps the leader's pace rather than slowing to
+  open the gap. Slowing, it kept them 0.2 m/s slower than the one they followed for 5 s,
+  and they passed it (ADR 0012, note of 2026-12-12).
+- Passing beside (note of 2026-12-12) is someone alongside, or still behind but 0.3 m/s
+  faster than the robot's plan. Following the leader's line, up to 0.5 m off the trail's
+  center, the robot had members drifting 1 m to its side: counted as passing, not as
+  behind, they were let by. Alongside only, it kept ahead of real overtakers, blocking
+  them 1.3 s longer per episode; the gain separates the two.
+- For someone passing beside, the robot stands, also while yielding to someone else,
+  rather than driving on at 0.3 m/s: on a bend it turned toward an overtaker, 0.32 m
+  body to body (S7).
+
+**Resting** is judged from the one a member would follow: standing for 3 s while the
+nearest person ahead who is not resting (the leader, a member or the robot) walks away
+from them. With the leader walking as the test, members waiting for a leader walking
+back (S3) or queueing behind someone were judged resting, and the robot backed up to
+pass them.
+
+**Assumptions** the baseline and the rules now rest on: the team starts in single file
+with the robot in it; overtakers walk clearly faster than the robot; members follow the
+nearest person ahead who is not resting. The first is the task's start; the other two
+hold for the script and, we expect, for most walking groups.
+
+**Results**, S1 to S7 x 3 seeds, RPP, memory 30 s:
+
+| | Teacher's rules, true inputs | Baseline |
+|---|---|---|
+| In range | 0.921 | 0.918 |
+| Someone behind (excused) | 0.958 | 0.959 |
+| Correct stops | 6 / 8 | 6 / 8 |
+| Stuck | 0 | 0 |
+| Blocking | 0.87 s | 2.66 s |
+| RMS jerk | 0.45 | 0.76 |
+| Steering reversals per minute | 0.12 | 3.4 |
+| Closest to anyone | 1.17 m | 1.02 m |
+| Robot-caused closest | 2.19 m | 1.91 m |
+
+With true inputs the rules improved too: in range 0.893 to 0.921, robot-caused closest
+1.98 to 2.19 m, blocking 0.94 to 0.87 s; RMS jerk 0.431 to 0.454.
+
+**Limits of the baseline**, left as they are:
+
+- It follows the leader's footsteps. The leader drifts within 0.5 m of the trail's
+  center and reverses their turn 5.5 to 11 times a minute; the robot repeats about half,
+  2.5 to 5 against 0 to 1 on the trail. It drives up to 0.7 m off the center, onto
+  sidehill the trail avoids. Smoothing the path would cut its bends off ground the
+  leader walked, and remove only part of a drift 3 to 9 m long.
+- A member who stops after an overtaker cuts in ahead of them looks, for a few seconds,
+  like one resting (S7, seed 100001, someone behind 0.40 in one run).
+- It does not know the trail; the teacher does.
+
+**Left for after phase 2.d.** The stand-in robot turns at 30 to 40 % of the commanded
+rate (median, both methods), under a quarter half the time above 0.8 rad/s; on slopes of
+14 to 25 degrees it stood still under commands for 30 s. The baseline, turning far more
+often, suffers more: all three stuck episodes with memory 0 s, and one with 30 s before
+the last fixes. To be checked in the robot model and its contact with the terrain
+before phase 2.e.

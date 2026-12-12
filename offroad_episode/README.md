@@ -8,7 +8,12 @@ simulation.
 cd ~/ws/src/offroad_team_follower   # run from the repository to record its commit
 ros2 run offroad_episode run_episodes --scenarios S1 S4 --seeds 100000-100009 \
     --out /root/ws/runs/test
+ros2 run offroad_episode run_episodes --scenarios S6 --seeds 100001 --out /tmp/b \
+    --method baseline_rpp --launch-args memory_time:=0.0
 ```
+
+`--launch-args` passes `name:=value` arguments on to `episode.launch.py`, and the
+episode's json records them.
 
 | Part | Use |
 |---|---|
@@ -23,7 +28,7 @@ ros2 run offroad_episode run_episodes --scenarios S1 S4 --seeds 100000-100009 \
 Gazebo runs over 20 times faster than real time from the moment it launches, and the
 other nodes take seconds of real time to be ready. The monitor waits for the robot's
 pose, the people, the detector's output, an observation with seen terrain, and the team,
-recorder and safety filter nodes; for the rule program (`rules_rpp`, `rules_mppi`) also a
+recorder and safety filter nodes; for the rule program (`rules_*`, `baseline_*`) also a
 first command on `/cmd_vel_raw`, which its controller sends once active. It then
 publishes the simulated start time; the team stands still
 until then, and the warm-up of 5 s follows. In the runs below, Gazebo had run 385 to
@@ -53,12 +58,15 @@ recorded as `timeout` or `crashed`, and the next one runs anyway.
 | File | Content |
 |---|---|
 | `<out>/<scenario>_<seed>.npz` | The recording (offroad_observation), with the start and the end |
-| `<out>/<scenario>_<seed>.json` | Scenario, seed, method, the end and whether it is a failure, the start time, simulated and real seconds, the commit, whether the recording was saved, the largest gap between recorded rows and how many exceed 0.15 s |
+| `<out>/<scenario>_<seed>.json` | Scenario, seed, method, launch arguments, the end and whether it is a failure, the start time, simulated and real seconds, the commit, whether the recording was saved, the largest gap between recorded rows and how many exceed 0.15 s |
 | `<out>/logs/<scenario>_<seed>.log` | Everything the launch printed |
 
 `method` selects what drives the robot, always through the safety filter (ADR 0014).
-Until the baseline exists (phase 2) there are three test methods, none of them a
-compared method:
+The rule program (ADR 0018) with Nav2's RPP or MPPI controller: `baseline_rpp` and
+`baseline_mppi` on the baseline's inputs, remembering people out of sight
+`memory_time` s (30 by default; phase 2.d); `rules_rpp` and `rules_mppi` on true
+inputs, until the teacher's (phase 2.e). Three more are test methods, none of them
+compared:
 
 | Method | |
 |---|---|
