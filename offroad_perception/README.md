@@ -26,7 +26,9 @@ Distances and the field of view are horizontal. The terrain is the true one, fro
 | `config/people_detector.yaml` | Parameters, with noise off |
 
 Detections are relative to the robot (x forward, y left, horizontal), with each person's
-true ID. Noise parameters: `far_range_error` (a fraction of the range),
+true ID, stamped with the time of the robot's pose they were computed from: place them
+in the world with the pose in TF at that time, not the latest (2026-12-12; a robot
+turning at 0.36 rad/s put someone 4.8 m away 0.27 m off). Noise parameters: `far_range_error` (a fraction of the range),
 `far_bearing_error`, `near_position_error`, `miss_rate` and `delay_steps`; all 0 by
 default, for the robustness experiments.
 
