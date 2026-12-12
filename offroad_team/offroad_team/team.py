@@ -6,7 +6,9 @@ step of DT seconds:
 - the leader walks at a base speed with small, smooth changes, and stops, backtracks or
   waits when the scenario or the team rule says so;
 - each member keeps its own gap to the nearest person ahead who is not resting, up to
-  MEMBER_MAX_SPEED, and stops when nobody is ahead;
+  MEMBER_MAX_SPEED, and stops when nobody is ahead; and stays ROBOT_KEEP behind the
+  robot when it is nearer ahead, unless the robot has been slower than that person by
+  more than ROBOT_SLOWER for ROBOT_PATIENCE: they then pass it, as below;
 - the leader, an overtaking member, or a member coming up on someone resting, steps
   aside to pass a slower person within PASS_AHEAD m ahead, until PASS_BEYOND m past them;
   members otherwise stay behind the person they follow;
@@ -68,6 +70,14 @@ ROBOT_PASS_GAP = 0.5  # m along the trail, body to body: anyone still gaining on
 #                       this close passes it, however slowly they gain; at ROBOT_PASS_TIME
 #                       alone, someone 0.04 m/s faster started only 0.16 m behind it and
 #                       came within 0.02 m of it
+ROBOT_KEEP = ROBOT_CONTACT + 1.5  # m along the trail between centers, 1.5 m body to body
+#                                  (rule 4.2's safety distance): members ignored the robot
+#                                  in keeping their gap, and walked 0.5 to 1 m behind it
+#                                  for minutes (ADR 0012, note of 2026-12-12)
+ROBOT_SLOWER = 0.2  # m/s: a robot this much slower than the person a member follows is
+#                     passed, once it has been for ROBOT_PATIENCE
+ROBOT_PATIENCE = 5.0  # s: at once, members passed a robot starting off, or slowing for
+#                       the safety distance a moment, and left nobody behind it
 OVERTAKE_BEHIND_LEADER = 1.5  # m: an overtake ends at the latest this far behind the leader
 ROUTE_END_MARGIN = 5.0  # m before the trail's end, where the leader stops
 
@@ -132,6 +142,7 @@ class Team:
     _speed_target: float = 1.0
     _next_speed_change: float = 0.0
     _lateral_changes: dict = field(default_factory=dict)
+    _robot_slow_since: dict = field(default_factory=dict)  # member id: s
     robot: Robot | None = None  # set by step
 
     @property
@@ -245,6 +256,18 @@ class Team:
             return 0.0
         ref = min(ahead, key=lambda p: p.s)
         speed = max(ref.v, 0.0) + FOLLOW_GAIN * (ref.s - member.s - member.gap)
+        robot = self.robot
+        if robot is not None and member.s < robot.s < ref.s:
+            if robot.v < max(ref.v, 0.0) - ROBOT_SLOWER:
+                since = self._robot_slow_since.setdefault(member.id, self.time)
+            else:
+                self._robot_slow_since.pop(member.id, None)
+                since = self.time
+            if self.time - since < ROBOT_PATIENCE:
+                speed = min(speed, max(robot.v, 0.0)
+                            + FOLLOW_GAIN * (robot.s - member.s - ROBOT_KEEP))
+        else:
+            self._robot_slow_since.pop(member.id, None)
         return float(np.clip(speed, 0.0, MEMBER_MAX_SPEED))
 
     # Sideways.

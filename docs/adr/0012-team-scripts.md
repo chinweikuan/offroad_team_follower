@@ -237,3 +237,26 @@ in 9 of 35 `trail` episodes over S1 to S7 the robot-caused minimum was 0.47 to 0
 (ADR 0017). With 1.1 m, over the same episodes it was at least 0.57 m; ends, people
 interventions (median 3) and blocking events (37 against 39) stayed about the same. The
 decision is unchanged.
+
+## Implementation note (2026-12-12)
+
+**Members keep their distance from the robot.** A member kept their gap to the nearest
+person ahead and only stepped around the robot when they would reach it soon. With the
+robot inside a member's gap, the member walked 0.5 to 1 m behind it, body to body, for
+minutes; nobody walks so close behind a loaded robot, and every such stretch counted as
+the robot blocking them (up to 45 s an episode with the rule program, ADR 0018). Members
+now also stay `ROBOT_KEEP` behind the robot when it is nearer ahead than the person they
+follow: 1.5 m body to body, rule 4.2's safety distance. Two exceptions keep the team
+moving:
+
+- A member overtaking by the scenario (S4, S7) ignores the robot, as before.
+- A robot slower than the person the member follows by more than `ROBOT_SLOWER` (0.2 m/s)
+  for `ROBOT_PATIENCE` (5 s) is passed, as before. Passing it at once, members passed a
+  robot starting off or slowing a moment for the safety distance, leaving nobody behind
+  it for the rest of the episode; a robot standing still is still passed.
+
+With the rule program on S1 to S7, blocking fell from 6.5 to 1.2 s per episode (17
+episodes better, 1 worse) with the other metrics within run-to-run variation (ADR 0018,
+note of 2026-12-12). With `trail`, which does not avoid people, the ends, range and
+stuck episodes were as on 2026-12-09; people interventions rose from 10 to 12 per
+episode, as members now follow 1.5 m behind it.

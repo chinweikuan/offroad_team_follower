@@ -333,3 +333,37 @@ the robot drew alongside. Left for the next round:
 - In S7, seed 100001, after both overtakes the robot stays behind a member walking ahead
   of it, out of range (0.41); in seed 100003 the robot came within 0.63 m of someone,
   robot-caused.
+
+## Implementation note (2026-12-12): blocking
+
+The blocking left open on 2026-12-11 came from the team script: members ignored the
+robot in keeping their gap and walked 0.5 to 1 m behind it, body to body, never held up
+but always predicted within 1 m. They now keep 1.5 m from it (ADR 0012, note of
+2026-12-12). Two changes here go with it:
+
+- **Slowing for someone passing beside.** Keeping its plan for someone close behind (note
+  of 2026-12-11), the robot also kept ahead of an overtaking member at their speed, side
+  by side 0.44 m apart (S7). Someone within 2 m, body to body, more than 0.8 m to the
+  side of the robot's line and walking on is passing it: the robot slows to 0.3 m/s, and
+  team position does not speed it up for them. 0.8 m lies between people's drift of
+  0.5 m and their 1.1 m beside the robot to pass; at 0.5 m a member drifting behind the
+  robot counted as passing, the robot slowed, and they walked around it.
+- People passing at 1.1 m beside the robot are 0.59 m from it, body to body. The robot
+  driving on at 0.3 m/s then counts as approaching them: robot-caused minima of 0.53 and
+  0.62 m in S7 and S4, seed 100002 and 100003, against 0.66 m before, all above the 0.5 m
+  threshold, and up to 2.5 s within 1.5 m.
+
+Over the 21 episodes of S1 to S7, against the same rule program on the same start
+(ADR 0013, note of 2026-12-12), whose two runs are given for the variation:
+
+| | Before, twice | Now | Better / worse |
+|---|---|---|---|
+| Blocking | 6.5, 7.4 s | 1.2 s | 17 / 1 |
+| In range | 0.874, 0.874 | 0.869 | 4 / 5 |
+| Someone behind (excused) | 0.956, 0.956 | 0.957 | 3 / 0 |
+| Correct stops | 6 / 8, 6 / 8 | 6 / 8 | 0 / 0 |
+| RMS jerk | 0.443, 0.446 | 0.431 | 11 / 10 |
+| Robot-caused time within 1.5 m | 0.06, 0.06 s | 0.24 s | 0 / 3 |
+
+Left: S7, seed 100001, after both overtakes the robot stays behind a member walking ahead
+of it, out of range (0.42), as in S4 (note of 2026-12-11).

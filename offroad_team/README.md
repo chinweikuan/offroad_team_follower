@@ -126,7 +126,9 @@ behind the leader, as a follower in the middle of the team would.
 - `test/test_robot.py`: nobody walks through a robot standing at its start, for 10
   seeds in S1 to S7, nor into the stand-in (it drives into people itself); the stand-in
   makes nobody step aside in normal travel; a robot off the trail is ignored; nobody
-  steps sideways into the robot alongside; the robot's speed with repeated positions.
+  steps sideways into the robot alongside; members keep 1.5 m behind a robot at their
+  pace, wait for one slow a moment, and pass one much slower; the robot's speed with
+  repeated positions.
 - `test/test_scenarios.py`: the seed split, and each event over 10 seeds: when it starts,
   who it picks, what they do, and that people pass at least 0.85 m apart; events not
   triggered when nobody fits or the robot is unknown.
