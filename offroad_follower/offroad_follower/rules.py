@@ -19,9 +19,16 @@ Team position: members follow the nearest person ahead of them, not the robot
 farther behind the person ahead than that member's own gap, and steps around it: then
 nobody is behind the robot. While following, someone behind who is not resting and
 gains on the robot moves the set point from TARGET_GAP toward NEAR_GAP, the nearer
-they are: the robot keeps ahead of them without leaving 10 to 20 m of the leader. The
+they are: the robot keeps ahead of them without leaving 10 to 20 m of the leader. How
+far it moves also grows with how fast they gain, from nothing to all at GAINING: someone
+walking at the robot's pace would otherwise switch it on and off every step (phase 2.d,
+RMS jerk 0.91 against 0.56 with true positions in the same episode). The
 only constraint that speeds the robot up; the ones after it may still slow it down.
 A member overtaking faster than the robot can go is not outrun; not blocking makes way.
+Someone walking within HELD_BEHIND behind it is held back by it, at its pace, and does
+not gain on it: then, between NEAR_GAP and TARGET_GAP of the leader, it keeps the
+leader's pace instead of slowing to open the gap. Slowing, it kept a member behind
+slower than the one they followed until they passed it (S1, S4, phase 2.d).
 
 Distances to the leader are along the path, as the metrics measure them along the trail.
 """
@@ -33,7 +40,7 @@ from offroad_team.team import State
 
 from offroad_follower.constraints import (STANDOFF, Memory, keep_distance, not_blocking,
                                           not_passing_between, pass_resting, passing_beside)
-from offroad_follower.leader_mode import Mode, ModeJudge, mode_of_state
+from offroad_follower.leader_mode import WALKING_SPEED, Mode, ModeJudge, mode_of_state
 from offroad_follower.plan import Plan
 from offroad_follower.view import View
 
@@ -44,7 +51,8 @@ MAX_SPEED = 1.0  # m/s, the stand-in's limit (offroad_description)
 GAP_GAIN = 0.2  # 1/s: speed added per meter of gap beyond TARGET_GAP
 BEHIND_FAR = 8.0  # m along the path, someone behind farther than this does not count
 BEHIND_NEAR = 2.0  # m, someone behind this close moves the set point to NEAR_GAP
-GAINING = 0.05  # m/s faster along the path than the robot's plan
+GAINING = 0.15  # m/s faster along the path than the robot's plan: the full pull
+HELD_BEHIND = 3.0  # m along the path: someone walking this close behind is held back by it
 WAIT_GAP = STANDOFF  # m along the path, center to center: 1.6 m body to body
 BACK_SPEED = 0.8  # m/s, the leader's fastest walking back
 
@@ -126,22 +134,29 @@ def keep_someone_behind(situation: Situation, plan: Plan) -> Plan:
     if situation.mode != Mode.FOLLOW:
         return plan
     behind = situation.robot_s - situation.people_s
-    gaining = situation.people_along - plan.speed > GAINING
+    gaining = np.clip((situation.people_along - plan.speed) / GAINING, 0.0, 1.0)
     resting = np.array([p.state == State.RESTING for p in situation.view.people])
-    near = (behind > 0.0) & (behind < BEHIND_FAR) & gaining & ~resting
-    near[0] = False  # the leader is not behind
-    near[passing_beside(situation)] = False  # overtaking it already: let them by
-    if not near.any():
-        return plan
-    k = int(np.argmin(np.where(near, behind, np.inf)))
-    closeness = np.clip((BEHIND_FAR - behind[k]) / (BEHIND_FAR - BEHIND_NEAR), 0.0, 1.0)
-    set_point = TARGET_GAP - (TARGET_GAP - NEAR_GAP) * closeness
-    speed = follow_speed(situation, set_point)
+    walking = (behind > 0.0) & ~resting & (situation.people_along > WALKING_SPEED)
+    walking[0] = False  # the leader is not behind
+    walking[passing_beside(situation, plan.speed)] = False  # overtaking it: let them by
+    near = walking & (behind < BEHIND_FAR) & (gaining > 0.0)
+    closeness = np.clip((BEHIND_FAR - behind) / (BEHIND_FAR - BEHIND_NEAR), 0.0, 1.0)
+    pull = np.where(near, closeness * gaining, 0.0)
+    k = int(np.argmax(pull))
+    set_point = TARGET_GAP - (TARGET_GAP - NEAR_GAP) * pull[k]
+    speed = follow_speed(situation, set_point) if near.any() else plan.speed
+    reason = f'set point {set_point:.1f} m'
+    held = walking & (behind < HELD_BEHIND)
+    if held.any() and situation.gap > NEAR_GAP:
+        pace = float(np.clip(situation.progress, 0.0, MAX_SPEED))
+        if pace > speed:
+            k = int(np.argmin(np.where(held, behind, np.inf)))
+            speed, reason = pace, "keeping the leader's pace"
     if speed <= plan.speed:
         return plan
     who = situation.view.people[k].id
     return replace(plan, speed=speed, reasons=plan.reasons + (
-        f'team position: member {who} {behind[k]:.1f} m behind, set point {set_point:.1f} m',))
+        f'team position: member {who} {behind[k]:.1f} m behind, {reason}',))
 
 
 # From the lowest priority to the highest (section 4.1).

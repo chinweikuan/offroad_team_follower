@@ -152,6 +152,33 @@ def test_keeps_ahead_of_someone_closing_in_from_behind():
     assert step(view(members=[member])).speed == pytest.approx(MAX_SPEED)
 
 
+def test_the_pull_grows_with_how_fast_they_gain():
+    # 5 m behind, half way to 10 m when gaining fully; gaining 0.075 m/s on the plan's
+    # 0.6, half of that; at the robot's pace, nothing.
+    member = PersonView(1, -5.0, 0.0, 0.675, 0.0, State.WALKING)
+    plan = step(view(members=[member]))
+    assert plan.reasons[-1] == 'team position: member 1 5.0 m behind, set point 13.7 m'
+    assert plan.speed == pytest.approx(0.6 + 0.2 * 1.25)
+    member = PersonView(1, -5.0, 0.0, 0.6, 0.0, State.WALKING)
+    assert step(view(members=[member])).speed == pytest.approx(0.6)
+
+
+def test_keeps_the_leaders_pace_with_someone_held_close_behind():
+    # 13 m behind the leader: following slows to 0.2 m/s to open the gap; a member 2 m
+    # behind walks at about that pace, held back. It keeps the leader's 0.6.
+    member = PersonView(1, -2.0, 0.0, 0.25, 0.0, State.WALKING)
+    plan = step(view(leader_x=13.0, members=[member]))
+    assert plan.speed == pytest.approx(0.6)
+    assert plan.reasons[-1] == "team position: member 1 2.0 m behind, keeping the leader's pace"
+    # Farther behind: it slows, a little less for them.
+    member = PersonView(1, -4.0, 0.0, 0.25, 0.0, State.WALKING)
+    assert step(view(leader_x=13.0, members=[member])).speed < 0.5
+    # Closer than 10 m to the leader: it does not keep pace for them.
+    member = PersonView(1, -2.0, 0.0, 0.0, 0.0, State.WALKING)
+    plan = step(view(leader_x=9.0, members=[member]))
+    assert not any('pace' in r for r in plan.reasons)
+
+
 def test_never_closer_than_10_m_to_the_leader_for_it():
     member = PersonView(1, -2.0, 0.0, 0.8, 0.0, State.WALKING)
     plan = step(view(leader_x=10.5, members=[member]))
@@ -275,12 +302,35 @@ def test_backs_up_for_room_to_pass():
     assert 'backing up to pass member 1 resting' in plan.reasons
 
 
-def test_slows_for_someone_passing_beside_and_does_not_keep_ahead_of_them():
-    member = PersonView(1, -1.0, 1.1, 1.0, 0.0, State.OVERTAKING)  # 1.1 m to the left
+def test_yielding_stands_while_someone_passes_beside():
+    program = RuleProgram()
+    stopped = dict(leader_v=0.0, state=State.STOPPED)
+    behind = PersonView(2, -3.0, 0.0, 1.0, 0.0, State.OVERTAKING)  # right behind
+    plan = program.step(view(members=[behind], **stopped))
+    assert plan.reasons[-1].startswith('yielding to member 2')
+    # Then member 1 comes alongside, 1.1 m to the left: it stands, still yielding.
+    beside = PersonView(1, -0.2, 1.1, 1.0, 0.0, State.OVERTAKING)
+    plan = program.step(view(members=[behind, beside], **stopped))
+    assert plan.speed == 0.0
+    assert 'not blocking: member 1 passing beside, standing' in plan.reasons
+    assert any(r.startswith('yielding to member 2') for r in plan.reasons)
+
+
+def test_stands_for_someone_passing_beside_and_does_not_keep_ahead_of_them():
+    member = PersonView(1, -0.5, 1.1, 1.0, 0.0, State.OVERTAKING)  # 1.1 m to the left
     plan = step(view(members=[member]))
-    assert plan.speed == pytest.approx(YIELD_SPEED) and plan.offset == 0.0
-    assert 'not blocking: member 1 passing beside, 0.30 m/s' in plan.reasons
+    assert plan.speed == 0.0 and plan.offset == 0.0
+    assert 'not blocking: member 1 passing beside, standing' in plan.reasons
     assert not any(r.startswith('team position') for r in plan.reasons)
+    # Still behind it, as far aside, overtaking: passing beside all the same.
+    member = PersonView(1, -1.5, 1.1, 1.0, 0.0, State.WALKING)
+    plan = step(view(members=[member]))
+    assert 'not blocking: member 1 passing beside, standing' in plan.reasons
+    # Behind it at about its pace: someone behind, whom it keeps ahead of.
+    member = PersonView(1, -1.5, 1.1, 0.75, 0.0, State.WALKING)
+    plan = step(view(members=[member]))
+    assert not any('passing beside' in r for r in plan.reasons)
+    assert plan.reasons[-1].startswith('team position: member 1')
     # Right behind it, on its line: the plan stands (not cutting over, not slowing).
     behind = PersonView(1, -1.5 - BODY, 0.0, 0.6, 0.0, State.WALKING)
     assert step(view(leader_x=25.0, members=[behind])).speed > 0.5
