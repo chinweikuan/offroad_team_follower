@@ -3,8 +3,14 @@
 The simulation runs over 20 times faster than real time, while the other nodes take
 seconds of real time to be ready, so the episode starts only once they are: an
 observation with seen terrain, the detector's output, the robot's pose, and the team, the
-recorder and the safety filter running. The team stands still until then and counts its
-time from the start.
+recorder and the safety filter running; with require_command, also a command on
+/cmd_vel_raw. The team stands still until then and counts its time from the start.
+
+require_command is for methods slow to start that send commands before the episode does:
+the rule program's controller node (offroad_control) publishes zero commands from the
+moment it is active, and activating waits for the robot's transforms. Without it, the
+robot sent no command for up to 13 s after the start in a third to a half of the
+episodes, while the team walked off (ADR 0013, note of 2026-12-12).
 
 While running, every 0.1 s of simulated time, the monitor checks the end conditions
 (ending.py) on the robot's true pose (/odom) and the people's (/team/ground_truth), and
@@ -15,6 +21,7 @@ it.
 import math
 
 import rclpy
+from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from offroad_msgs.msg import EpisodeStatus, Observation, Person, PersonArray
 from offroad_msgs.msg import PersonDetectionArray
@@ -37,6 +44,8 @@ class MonitorNode(Node):
         terrain = DemTerrain(self.declare_parameter('terrain', DEFAULT).value)
         self.required_nodes = list(
             self.declare_parameter('required_nodes', list(REQUIRED_NODES)).value)
+        self.require_command = bool(self.declare_parameter('require_command', False).value)
+        self.command = False
         self.trail = Trail(terrain.trail)
         self.route_end = self.trail.length - ROUTE_END_MARGIN
         self.ending = Ending(terrain.length_x / 2, terrain.length_y / 2)
@@ -53,6 +62,7 @@ class MonitorNode(Node):
         self.create_subscription(PersonArray, '/team/ground_truth', self.on_people, 10)
         self.create_subscription(PersonDetectionArray, '/team/detections', self.on_detections, 10)
         self.create_subscription(Observation, '/observation', self.on_observation, 10)
+        self.create_subscription(Twist, '/cmd_vel_raw', self.on_command, 10)
         self.create_timer(PERIOD, self.on_timer)
         self.publish()
 
@@ -64,6 +74,9 @@ class MonitorNode(Node):
 
     def on_detections(self, _msg):
         self.detections = True
+
+    def on_command(self, _msg):
+        self.command = True
 
     def on_observation(self, msg):
         self.terrain_seen = self.terrain_seen or max(msg.terrain_seen, default=0.0) > 0.0
@@ -106,6 +119,8 @@ class MonitorNode(Node):
             missing.append('/team/detections')
         if not self.terrain_seen:
             missing.append('an observation with terrain')
+        if self.require_command and not self.command:
+            missing.append('a command on /cmd_vel_raw')
         names = self.get_node_names()
         missing += [f'node {n}' for n in self.required_nodes if n not in names]
         return missing

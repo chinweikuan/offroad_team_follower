@@ -23,7 +23,9 @@ ros2 run offroad_episode run_episodes --scenarios S1 S4 --seeds 100000-100009 \
 Gazebo runs over 20 times faster than real time from the moment it launches, and the
 other nodes take seconds of real time to be ready. The monitor waits for the robot's
 pose, the people, the detector's output, an observation with seen terrain, and the team,
-recorder and safety filter nodes. It then publishes the simulated start time; the team stands still
+recorder and safety filter nodes; for the rule program (`rules_rpp`, `rules_mppi`) also a
+first command on `/cmd_vel_raw`, which its controller sends once active. It then
+publishes the simulated start time; the team stands still
 until then, and the warm-up of 5 s follows. In the runs below, Gazebo had run 385 to
 400 s of simulated time by the start.
 
@@ -117,6 +119,8 @@ The runner still reports the largest gap of every episode.
   when the situation breaks; and the seed ranges of the runner.
 - `test/test_monitor_launch.py`: the monitor without a simulator: waiting until every
   input has arrived, then starting, then ending stuck 35 s later.
+- `test/test_monitor_command_launch.py`: with `require_command`, starting only once a
+  command has arrived too.
 
 The safety filter's own tests are in offroad_safety.
 

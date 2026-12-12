@@ -67,8 +67,10 @@ def launch_setup(context):
         *methods[method],
         include('offroad_observation', 'recorder.launch.py', {
             'output_dir': arg('output_dir'), 'episode': name}),
+        # The rule program's controller takes seconds to activate (offroad_control).
         Node(package='offroad_episode', executable='episode_monitor', output='screen',
-             parameters=[{'use_sim_time': True, 'terrain': terrain}]),
+             parameters=[{'use_sim_time': True, 'terrain': terrain,
+                          'require_command': method.startswith('rules_')}]),
     ]
 
 
