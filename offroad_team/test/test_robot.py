@@ -5,7 +5,8 @@ import pytest
 from conftest import person_caused_gaps, robot_gaps
 
 from offroad_team.episode import make_episode
-from offroad_team.team import DT, LATERAL_DRIFT, ROBOT_CONTACT, ROBOT_PASS_OFFSET, Robot
+from offroad_team.team import (DT, LATERAL_DRIFT, ROBOT_CONTACT, ROBOT_KEEP, ROBOT_PASS_OFFSET,
+                               ROBOT_PATIENCE, ROBOT_SLOWER, Robot)
 
 SEEDS = range(100_000, 100_010)
 SCENARIOS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7']
@@ -69,28 +70,54 @@ def test_nobody_steps_sideways_into_the_robot_alongside(trail):
         assert member.d <= -ROBOT_PASS_OFFSET + 0.05 + 1e-9
 
 
-def test_someone_a_little_faster_does_not_tailgate_the_robot(trail):
-    """A member 0.04 m/s faster than the robot ahead would reach it only within
-    ROBOT_PASS_TIME once almost touching; they pass it from ROBOT_PASS_GAP instead
-    (seed 100017 of the trail method came within 0.02 m)."""
+def _walk_behind(trail, robot_slower, start_body_gap=0.8, seconds=60.0, slow_for=None):
+    """A member right behind a robot driving robot_slower m/s slower than they walk, for
+    slow_for s (all the time if None), then at their pace: the member's last place
+    behind it (m, body to body, negative once past) and the smallest gap."""
     episode = make_episode(trail, 'S1', 100_000)
     team = episode.team
     while team.moving_time < 20.0:
         team.step()
     member = team.members[0]
     member.d = 0.0
-    robot_s = member.s + ROBOT_CONTACT + 0.8  # 0.8 m behind it, body to body
+    robot_s = member.s + ROBOT_CONTACT + start_body_gap
+    walk = member.v
     gaps = []
-    for _ in range(int(60.0 / DT)):
-        v = max(member.v - 0.04, 0.0)
+    for k in range(int(seconds / DT)):
+        slow = slow_for is None or k * DT < slow_for
+        v = max(walk - (robot_slower if slow else 0.0), 0.0)
         robot_s += v * DT
         team.step(robot=Robot(robot_s, 0.0, v))
         along = abs(robot_s - member.s) - 0.35
         across = abs(member.d) - 0.26
         gaps.append(np.hypot(max(along, 0.0), max(across, 0.0))
                     + min(max(along, across), 0.0) - 0.25)
-    assert member.s > robot_s  # they did pass it
-    assert min(gaps) > CLEARANCE - 0.15
+    return robot_s - member.s - ROBOT_CONTACT, min(gaps)
+
+
+def test_members_keep_their_distance_behind_a_robot_at_their_pace(trail):
+    """A member 0.8 m behind a robot a little slower than they walk falls back to 1.5 m,
+    body to body, and stays behind it, instead of tailgating it (ADR 0012, note of
+    2026-12-12)."""
+    behind, smallest = _walk_behind(trail, robot_slower=0.04)
+    assert behind == pytest.approx(ROBOT_KEEP - ROBOT_CONTACT, abs=0.2)
+    assert smallest > 0.5
+
+
+def test_a_robot_slow_for_a_moment_is_not_passed(trail):
+    """A robot starting off, or slowing for the safety distance, is waited for."""
+    behind, smallest = _walk_behind(trail, robot_slower=ROBOT_SLOWER + 0.1,
+                                    start_body_gap=1.5, slow_for=ROBOT_PATIENCE - 2.0)
+    assert behind > 0.0 and smallest > 0.5
+
+
+def test_a_robot_much_slower_is_passed(trail):
+    """A robot slower than they walk by more than ROBOT_SLOWER for ROBOT_PATIENCE is
+    passed, as before (seed 100017 of the trail method came within 0.02 m when it was
+    not)."""
+    behind, smallest = _walk_behind(trail, robot_slower=ROBOT_SLOWER + 0.1)
+    assert behind < 0.0  # they did pass it
+    assert smallest > CLEARANCE - 0.15
 
 
 def test_the_robot_speed_is_averaged_over_repeated_positions(trail):

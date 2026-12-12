@@ -20,6 +20,10 @@ path, turned toward the plan's offset as the route blends to it over BLEND.
     which would turn into them (0.59 m once, in S6), and keeps its plan: standing, they
     walk around it; driving on, it does not stop in front of them. Stopping there made a
     member walking 2 m behind it close in, and the robot stop and go, blocked 39 s.
+  - someone already passing beside it, within YIELD_TOO_CLOSE and more than BESIDE to
+    its side, walking on: it slows to YIELD_SPEED, so that they get by quickly. Keeping
+    its plan, the robot kept ahead of an overtaking member at their speed, side by side
+    0.44 m apart (S7).
   - someone coming from ahead (a member walking back): it stands, and they walk around
     it (rule 4.2 lets it stop for a member not heading toward the leader).
 - Passing a resting member (rule 4.2): a member resting on the path within PASS_AHEAD
@@ -68,6 +72,10 @@ YIELD_DONE = 2.0  # m past the robot along the path, center to center
 YIELD_MOVING = 0.1  # m/s along the path: someone slower has stopped coming
 SAME_LINE = 0.2  # m: someone this close to the robot's line is right behind it
 YIELD_TOO_CLOSE = 2.0  # m, body to body: someone this close behind is let walk around
+BESIDE = 0.8  # m between the robot's line and theirs: someone farther aside is passing it,
+#               between people's drift of 0.5 m and their 1.1 m beside it to pass
+#               (offroad_team): at 0.5 m a member drifting behind the robot counted as
+#               passing, the robot slowed, and they walked around it
 PASS_AHEAD = 8.0  # m along the path: a resting member this close ahead is passed
 PASS_CLEAR = YIELD_CLEAR + 0.4  # m to the side of their line: 2.0 m body to body
 PASS_SPEED = 0.5  # m/s while passing
@@ -100,6 +108,19 @@ def velocity(situation, plan: Plan, speed: float) -> np.ndarray:
     return sign * speed * np.array([np.cos(h), np.sin(h)])
 
 
+def passing_beside(situation) -> list[int]:
+    """Indices in view.people of members passing beside the robot, walking on."""
+    view = situation.view
+    pose = np.asarray(view.robot, dtype=float)
+    px = np.array([p.x for p in view.people])
+    py = np.array([p.y for p in view.people])
+    gaps = body_gap(pose, px, py)[0]
+    return [k for k, p in enumerate(view.people)
+            if p.id != LEADER_ID and gaps[k] < YIELD_TOO_CLOSE
+            and abs(situation.people_d[k] - situation.robot_d) > BESIDE
+            and situation.people_along[k] > YIELD_MOVING]
+
+
 def not_blocking(situation, plan: Plan) -> Plan:
     view = situation.view
     memory = situation.memory
@@ -110,6 +131,10 @@ def not_blocking(situation, plan: Plan) -> Plan:
             memory.yield_to = None
         else:
             return _yield(situation, plan, memory.yield_to)
+    beside = passing_beside(situation)
+    if beside:
+        plan = plan.limit(f'not blocking: {_names([view.people[k].id for k in beside])} '
+                          f'passing beside, {YIELD_SPEED:.2f} m/s', speed=YIELD_SPEED)
     way = []
     if situation.mode == Mode.FOLLOW:
         way.append(view.leader)

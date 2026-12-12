@@ -273,3 +273,14 @@ def test_backs_up_for_room_to_pass():
     assert s(plan) == pytest.approx(2.5 - PASS_ROOM) and plan.speed <= PASS_SPEED
     assert plan.offset == 0.0
     assert 'backing up to pass member 1 resting' in plan.reasons
+
+
+def test_slows_for_someone_passing_beside_and_does_not_keep_ahead_of_them():
+    member = PersonView(1, -1.0, 1.1, 1.0, 0.0, State.OVERTAKING)  # 1.1 m to the left
+    plan = step(view(members=[member]))
+    assert plan.speed == pytest.approx(YIELD_SPEED) and plan.offset == 0.0
+    assert 'not blocking: member 1 passing beside, 0.30 m/s' in plan.reasons
+    assert not any(r.startswith('team position') for r in plan.reasons)
+    # Right behind it, on its line: the plan stands (not cutting over, not slowing).
+    behind = PersonView(1, -1.5 - BODY, 0.0, 0.6, 0.0, State.WALKING)
+    assert step(view(leader_x=25.0, members=[behind])).speed > 0.5

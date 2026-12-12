@@ -32,7 +32,7 @@ import numpy as np
 from offroad_team.team import State
 
 from offroad_follower.constraints import (STANDOFF, Memory, keep_distance, not_blocking,
-                                          not_passing_between, pass_resting)
+                                          not_passing_between, pass_resting, passing_beside)
 from offroad_follower.leader_mode import Mode, ModeJudge, mode_of_state
 from offroad_follower.plan import Plan
 from offroad_follower.view import View
@@ -130,6 +130,7 @@ def keep_someone_behind(situation: Situation, plan: Plan) -> Plan:
     resting = np.array([p.state == State.RESTING for p in situation.view.people])
     near = (behind > 0.0) & (behind < BEHIND_FAR) & gaining & ~resting
     near[0] = False  # the leader is not behind
+    near[passing_beside(situation)] = False  # overtaking it already: let them by
     if not near.any():
         return plan
     k = int(np.argmin(np.where(near, behind, np.inf)))
