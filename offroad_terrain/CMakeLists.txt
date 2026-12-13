@@ -23,7 +23,8 @@ find_package(tf2_eigen REQUIRED)
 find_package(tf2_ros REQUIRED)
 
 # The computation, without ROS, so it can be unit tested.
-add_library(terrain_mapper src/terrain_mapper.cpp src/obstacle_classifier.cpp)
+add_library(terrain_mapper
+  src/terrain_mapper.cpp src/slope_step.cpp src/obstacle_classifier.cpp)
 target_include_directories(terrain_mapper PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>)
