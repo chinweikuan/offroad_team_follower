@@ -14,12 +14,13 @@ path, turned toward the plan's offset as the route blends to it over BLEND.
     1.5 m). People step around the robot only when it is within 1.2 m of their line
     (offroad_team), so the robot moves its path YIELD_CLEAR to the side of theirs, away
     from them (toward the path's center when they are right behind it), and cuts over
-    driving forward at YIELD_SPEED, as a skid-steer robot must. It stays there until
-    they are YIELD_DONE past it, or stop, then returns to the path. Someone already within
-    YIELD_TOO_CLOSE, body to body, is stepping around the robot: it does not cut over,
-    which would turn into them (0.59 m once, in S6), and keeps its plan: standing, they
-    walk around it; driving on, it does not stop in front of them. Stopping there made a
-    member walking 2 m behind it close in, and the robot stop and go, blocked 39 s.
+    driving forward at YIELD_SPEED: commanded by speed and turn rate, it cannot move
+    sideways. It stays there until they are YIELD_DONE past it, or stop, then returns to
+    the path. Someone already within YIELD_TOO_CLOSE, body to body, is stepping around
+    the robot: it does not cut over, which would turn into them (0.59 m once, in S6),
+    and keeps its plan: standing, they walk around it; driving on, it does not stop in
+    front of them. Stopping there made a member walking 2 m behind it close in, and the
+    robot stop and go, blocked 39 s.
   - someone already passing beside it, within YIELD_TOO_CLOSE and more than BESIDE to
     its side, walking on, and alongside, their front past its rear, or still behind it
     but OVERTAKING_GAIN faster than its plan: it stands until they are by. Keeping its

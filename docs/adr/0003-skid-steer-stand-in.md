@@ -1,6 +1,6 @@
 # 0003. Four-wheel skid steering for the simulation stand-in
 
-Status: Accepted
+Status: Steering superseded by 0020
 Date: 2026-12-04
 
 ## Context
@@ -92,3 +92,10 @@ the slope's tangent the stand-in tips over or, holding fully being impossible wi
 tipping, slides. Most of the body's mass is now a hidden ballast at axle height, which
 puts the center of mass at 0.22 m; the stand-in holds and drives 40 degree slopes in
 every direction. The decision is unchanged.
+
+## Note (2026-12-13)
+
+Each wheel now turns on its own steering joint (ADR 0020). Skid steering turned the robot
+at 55 to 71 % of the command on flat ground and on slopes of 10 degrees and more locked
+it facing up or down the slope. The four wheels at the corners and their friction stay;
+the odometry consequences above no longer apply, since there is no wheel odometry.

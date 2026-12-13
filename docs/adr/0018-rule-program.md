@@ -477,3 +477,20 @@ rate (median, both methods), under a quarter half the time above 0.8 rad/s; on s
 often, suffers more: all three stuck episodes with memory 0 s, and one with 30 s before
 the last fixes. To be checked in the robot model and its contact with the terrain
 before phase 2.e.
+
+## Implementation note (2026-12-13): the leader's path turning back
+
+The stand-in now turns as commanded (ADR 0020), which closes "left for after phase 2.d"
+above. With it, the baseline in S3 seed 100002 reversed for 85 s from 155 s, and in seed
+100001 stuck. The breadcrumbs had folded back: the leader, about to walk back, stepped
+1 m aside and turned around in three turns of about 60 degrees, one breadcrumb each.
+Each was ahead of the last segment, so the path grew around and back, its far end
+behind the leader; their s fell behind the robot's, and the rules backed away from a
+leader walking back.
+
+A breadcrumb now extends the path only within 45 degrees (`AHEAD`) of the chord over the
+path's last 3 m (`CHORD`), or farther than REJOIN from it, as before. A leader drifting
+sideways at 0.4 m/s while walking at 0.6 m/s is 34 degrees off. baseline_rpp, S1 to S7
+with seeds 100000 to 100002, before and after: S3 in range 0.66 and 0.54 to 0.93 and
+0.94 in those two episodes, none stuck; over all, in range 0.893 to 0.925, blocking 1.94
+to 1.56 s, RMS jerk 0.652 to 0.562.

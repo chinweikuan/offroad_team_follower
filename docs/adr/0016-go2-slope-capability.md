@@ -129,3 +129,11 @@ With the `trail` method over S1, seeds 100000 to 100019:
   localization again.
 - ADR 0007 is now superseded in its slope threshold by this record and in its step
   threshold by ADR 0015; ADR 0015's slope threshold is superseded by this record.
+
+## Note (2026-12-13)
+
+"Turning skid (ADR 0003) is unchanged" no longer holds: the wheels steer (ADR 0020), and
+the robot turns as commanded on slopes up to 30 degrees, where skid steering locked it
+facing up or down the slope. The stand-in still holds 40 degrees facing up, down and
+across (`test_slope.launch.py`), with the steering links' 0.4 kg counted in its mass.
+The decision is unchanged.

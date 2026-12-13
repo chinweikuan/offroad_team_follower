@@ -6,9 +6,10 @@ odom frame with the robot's own motion, as breadcrumbs. Both give a place along 
 as s, the distance along it, and d, the offset to its left, so the rule program does not
 know which one it has.
 
-Breadcrumbs grow at the far end only. A leader who walks back over the path, or beside
-it within REJOIN m, is placed on it by projection and adds nothing: the path does not
-fold back on itself, and the leader's s shrinks as they come back. REJOIN covers the
+Breadcrumbs grow at the far end only, toward where the path has been heading over its
+last CHORD m. A leader who walks back over the path, or beside it within REJOIN m, is
+placed on it by projection and adds nothing: the path does not fold back on itself, and
+the leader's s shrinks as they come back. REJOIN covers the
 leader walking back 1 m to the side (the team script's PASS_OFFSET) of a path laid down
 up to 0.5 m to the other side (its LATERAL_DRIFT). The path is cut KEEP_BEHIND m behind
 the robot; s keeps counting from where it started, so it does not jump when it is cut.
@@ -22,6 +23,12 @@ SPACING = 1.0  # m between breadcrumbs: the leader drifts sideways at up to 0.4 
 #                and starting off, slower forward than that, 0.2 m apart they turned the
 #                path 80 degrees at once; the robot stopped in the bend (phase 2.d)
 REJOIN = 2.5  # m from the path: a leader this close is on it
+CHORD = 3.0  # m: the path's heading at the far end is the chord over its last CHORD m
+AHEAD = np.radians(45.0)  # a leader within this of that heading walks it on; drifting
+#                           sideways at up to 0.4 m/s while walking 0.6 m/s turns 34
+#                           degrees. Measured from the last segment alone, a leader
+#                           turning back in three steps of 60 degrees each, stepping
+#                           aside first, laid the path back over itself (phase 2.d)
 KEEP_BEHIND = 10.0  # m of path kept behind the robot: team position looks 8 m back
 #                     (rules.py), and someone farther behind than the path's start
 #                     would project onto it, nearer than they are
@@ -56,12 +63,16 @@ class Breadcrumbs:
         return float(self.s[-1])
 
     def add(self, x: float, y: float) -> float:
-        """Places the leader at (x, y); returns their s. A leader ahead of the far end
-        along the last segment, or farther than REJOIN from the path, extends it once
-        SPACING from its last point."""
+        """Places the leader at (x, y); returns their s. A leader ahead of the far end,
+        within AHEAD of the path's heading over its last CHORD m, or farther than
+        REJOIN from the path, extends it once SPACING from its last point."""
         s, d = self.project(x, y)
-        last = self.xy[-1] - self.xy[-2]
-        beyond = np.dot([x - self.xy[-1, 0], y - self.xy[-1, 1]], last) > 0.0
+        heading = self.xy[-1] - self.point(self.end - CHORD)
+        if not np.any(heading):
+            heading = self.xy[-1] - self.xy[-2]
+        out = np.array([x, y]) - self.xy[-1]
+        beyond = (np.dot(out, heading)
+                  > np.cos(AHEAD) * np.hypot(*out) * np.hypot(*heading))
         if not beyond and abs(d) <= REJOIN:
             return s
         step = np.hypot(x - self.xy[-1, 0], y - self.xy[-1, 1])

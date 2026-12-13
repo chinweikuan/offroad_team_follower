@@ -18,13 +18,6 @@
   gz_type_name: gz.msgs.Odometry
   direction: GZ_TO_ROS
 
-# Wheel odometry from DiffDrive: planar, kept for later use (ADR 0006).
-- ros_topic_name: /wheel_odom
-  gz_topic_name: /wheel_odom
-  ros_type_name: nav_msgs/msg/Odometry
-  gz_type_name: gz.msgs.Odometry
-  direction: GZ_TO_ROS
-
 # odom -> base_footprint from OdometryPublisher: the true 3D pose (ADR 0006).
 - ros_topic_name: /tf
   gz_topic_name: /tf

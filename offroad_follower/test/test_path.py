@@ -62,3 +62,24 @@ def test_past_the_far_end_s_goes_on_along_the_last_segment():
     path = Breadcrumbs((0.0, 0.0), (10.0, 0.0))
     assert path.project(10.15, 0.3) == pytest.approx((10.15, 0.3))
     assert path.point(10.15) == pytest.approx([10.0, 0.0])  # point still stops at the end
+
+
+def test_a_leader_stepping_aside_and_turning_back_does_not_fold_it():
+    # The team script's back-walk (S3): a step aside, then back, three turns of about
+    # 60 degrees from one breadcrumb to the next (phase 2.d).
+    path = Breadcrumbs((0.0, 0.0), (15.0, 0.0))
+    end = path.end
+    for x, y in [(15.6, -0.84), (15.1, -1.76), (14.1, -1.84), (13.0, -1.9), (12.0, -1.95),
+                 (11.0, -2.0), (8.0, -2.0)]:
+        path.add(x, y)
+    assert path.end == end
+    assert path.project(8.0, -1.0)[0] == pytest.approx(8.0)
+
+
+def test_a_leader_drifting_sideways_while_walking_extends_it():
+    # 0.4 m/s sideways at 0.6 m/s on: 34 degrees off the path, within AHEAD.
+    path = Breadcrumbs((0.0, 0.0), (15.0, 0.0))
+    walk_to = [(15.0 + 0.12 * k, 0.08 * k) for k in range(1, 16)]
+    s = [path.add(x, y) for x, y in walk_to][-1]
+    assert path.end > 16.5
+    assert s == pytest.approx(path.end, abs=0.6)

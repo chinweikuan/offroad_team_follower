@@ -23,7 +23,7 @@ documents (`docs/verification/`) answer a different question: whether something 
 |---|---|---|
 | 0001 | [Record design decisions as ADRs](0001-record-decisions.md) | Accepted |
 | 0002 | [Terrain mesh spacing](0002-terrain-mesh-spacing.md) | Accepted |
-| 0003 | [Four-wheel skid steering for the simulation stand-in](0003-skid-steer-stand-in.md) | Accepted |
+| 0003 | [Four-wheel skid steering for the simulation stand-in](0003-skid-steer-stand-in.md) | Steering superseded by 0020 |
 | 0004 | [Real terrain: Weasel Trail, Hubbard Brook](0004-real-terrain.md) | Accepted |
 | 0005 | [Start the robot flat on the ground](0005-spawn-flat-on-the-ground.md) | Accepted |
 | 0006 | [True pose as the state estimate](0006-state-estimate.md) | Accepted |
@@ -40,3 +40,4 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0017 | [Metric definitions as implemented](0017-metric-definitions.md) | Accepted |
 | 0018 | [Rule program: the leader's path, Nav2's controller, rules in priority order](0018-rule-program.md) | Accepted |
 | 0019 | [Slope and step against the local slope](0019-local-slope.md) | Accepted |
+| 0020 | [Four-wheel steering for the simulation stand-in](0020-swerve-stand-in.md) | Accepted |
