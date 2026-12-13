@@ -533,3 +533,29 @@ turned 0.03 rad in place, and its corner swung toward the member at 0.053 m/s, a
 `APPROACH_SPEED` (0.05 m/s); so the whole stretch counts as robot-caused. The rules, in
 the same episode, came as close (1.03 m) without turning at that moment. This is the
 metric's sensitivity left for phase 2.f, which must also consider turning.
+
+## Implementation note (2026-12-13): the teacher in shadow mode
+
+The decision for shadow mode (option A) is built. `teacher_shadow:=true` runs the
+teacher beside any method: its rule program and RPP controller in the `teacher`
+namespace, on true inputs and the terrain map from the DEM, its command on
+`/teacher/cmd_vel`, which nothing sends to the robot. The recorder keeps it as
+`teacher_cmd`. It is off by default, so that the measured methods do not pay for it.
+
+The episode monitor waits for the teacher's first command as it waits for the method's
+(`require_teacher_command`). Without it, beside `trail`, the teacher's first command came
+2.5 s after the warm-up in one episode of seven.
+
+Checked on S1 to S7 with seed 100000:
+
+- Beside `trail`, as decided above: every row after the warm-up has a teacher command.
+  They range from -0.5 m/s (backing from a leader walking back) to 1.0 m/s, turning up
+  to 0.22 rad/s; the teacher asks for 1.0 m/s where `trail` drives 0.6, to catch up.
+- Beside the teacher driving: the shadow command is the driving one, |difference| in
+  speed 0 (median), 0.028 m/s (95th percentile) and 0.048 m/s (99th), in turn rate 0.004
+  rad/s (99th). Shadow mode adds almost no error of its own with RPP.
+- Real time: 6 % more per episode (24.7 s against 23.3 s).
+
+Beside `trail` the teacher's speed went over the robot's 1.0 m/s in a few rows, to 1.04
+m/s for 0.3 s at most; driving, it never did. Phase 3 decides whether labels are clipped
+to the limits.
