@@ -494,3 +494,42 @@ sideways at 0.4 m/s while walking at 0.6 m/s is 34 degrees off. baseline_rpp, S1
 with seeds 100000 to 100002, before and after: S3 in range 0.66 and 0.54 to 0.93 and
 0.94 in those two episodes, none stuck; over all, in range 0.893 to 0.925, blocking 1.94
 to 1.56 s, RMS jerk 0.652 to 0.562.
+
+## Implementation note (2026-12-13): the teacher's terrain map (phase 2.e)
+
+Option A for the perfect terrain map is built (`offroad_terrain`, "The teacher's map"):
+`teacher_terrain_map_node` publishes the map from the DEM on `/teacher/terrain/grid_map`,
+with slope and step from the same function as the map from point clouds
+(`computeSlopeAndStep`), and the methods `teacher_rpp` and `teacher_mppi` run the rule
+program on true inputs with the controller's costmap on that map. Shadow mode, the other
+part of the teacher, comes in its own change.
+
+The map is the DEM to 1 mm. Where the map from point clouds has seen the ground, the two
+differ by 5 mm (median) and 2.3 cm (95th percentile) in elevation, 0.39 and 2.2 degrees
+in slope. The safety filter still reads the map from point clouds, as for every method
+(ADR 0014).
+
+S1 to S7 with seeds 100000 to 100002, RPP, the same commit:
+
+| | Teacher | Rules | Baseline, 30 s |
+|---|---|---|---|
+| In range | 0.921 | 0.921 | 0.920 |
+| Correct stops | 0.75 | 0.75 | 0.67 |
+| Robot-caused closest | 2.16 m | 2.19 m | 1.95 m |
+| Robot-caused close time | 0.80 s | 0 | 0.67 s |
+| Blocking | 0.87 s | 0.81 s | 2.25 s |
+| Terrain interventions | 1 | 3 | 3 |
+| Stuck | 0 | 0 | 1 |
+| RMS jerk | 0.472 | 0.442 | 0.649 |
+| Steering reversals per minute | 0.14 | 0.23 | 4.21 |
+
+The teacher and the rules, which differ only in the terrain map, are in range alike in
+every episode: on this trail, the map from point clouds is close enough for planning.
+The gap to the baseline is the people and the path it does not know.
+
+The teacher's close time is one episode, S7 seed 100002: 16.8 s. A member walked up
+behind the robot from 1.40 to 0.99 m while the robot drove away. In one row the robot
+turned 0.03 rad in place, and its corner swung toward the member at 0.053 m/s, above
+`APPROACH_SPEED` (0.05 m/s); so the whole stretch counts as robot-caused. The rules, in
+the same episode, came as close (1.03 m) without turning at that moment. This is the
+metric's sensitivity left for phase 2.f, which must also consider turning.
