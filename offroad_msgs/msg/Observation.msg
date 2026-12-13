@@ -1,4 +1,5 @@
-# What the student policy sees at one time step, on /observation (ADRs 0006, 0009, 0010).
+# What the student policy sees at one time step, on /observation (ADRs 0006, 0009, 0010,
+# 0022).
 # Only relative and local information. History is not included: the recorder keeps the
 # sequence, and training decides how many steps to stack.
 
@@ -27,3 +28,10 @@ float32 TERRAIN_RESOLUTION=0.75
 uint8[256] terrain_cost
 # The fraction of those cells whose ground was seen, 0 to 1.
 float32[256] terrain_seen
+
+# The leader's path (ADR 0022): the breadcrumbs the baseline follows (ADR 0018), built
+# from the beacon and the robot's motion as the baseline builds them, whatever method
+# drives. Its points relative to the robot (x forward, y left), from KEEP_BEHIND m behind
+# it to the far end, about 1 m apart. Empty before the episode starts.
+float32[] leader_path_x
+float32[] leader_path_y

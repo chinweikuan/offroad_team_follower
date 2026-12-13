@@ -11,13 +11,18 @@ Layout (VERSION 1), in this order:
 Other scaling (for example dividing distances) is left to training, which can compute it
 from recorded data. Change VERSION whenever the layout changes, so recorded data is not
 read with the wrong one.
+
+VERSION also tells what a recording holds besides the vector. Version 2 adds the leader's
+path (ADR 0022), recorded beside the vector as `leader_path`; the vector is the same as
+in version 1. The network's input, with past frames and the path, is built from these by
+offroad_learning's features.
 """
 
 import numpy as np
 
 from offroad_observation.terrain_grid import SIZE
 
-VERSION = 1
+VERSION = 2
 NEAR, FAR = 1, 2  # offroad_msgs/PersonDetection zones
 SELF, LEADER, MEMBER = 4, 2, 5
 

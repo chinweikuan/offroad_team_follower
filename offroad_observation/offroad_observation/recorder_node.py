@@ -7,6 +7,10 @@ Each observation on /observation adds one row with what was latest at that momen
     linear_velocity, angular_velocity, roll, pitch, leader (x, y),
     member_detected, member_zone, member_xy, terrain_cost, terrain_seen
                     the observation's fields; members in slot order (member_ids)
+    leader_path, leader_path_length
+                    the leader's path relative to the robot (ADR 0022): its first
+                    PATH_POINTS points from behind the robot, NaN after the last; how
+                    many it had, 0 before the episode starts
     cmd             (linear, angular) of the latest /cmd_vel, NaN before the first.
                     The response to row k usually arrives after it, in row k + 1.
     cmd_raw, filter_cause
@@ -62,6 +66,17 @@ from offroad_observation.builder_node import euler
 
 NAN2 = (math.nan, math.nan)
 NO_FILTER = 255  # filter_cause before the first /safety/filter
+PATH_POINTS = 64  # the leader's path from 10 m behind the robot (KEEP_BEHIND) to its far
+#                   end, about 1 m apart: up to the leader 54 m ahead
+
+
+def padded_path(msg: Observation) -> np.ndarray:
+    """The leader's path, (PATH_POINTS, 2), NaN after its last point."""
+    out = np.full((PATH_POINTS, 2), np.nan, dtype=np.float32)
+    n = min(len(msg.leader_path_x), PATH_POINTS)
+    out[:n, 0] = msg.leader_path_x[:n]
+    out[:n, 1] = msg.leader_path_y[:n]
+    return out
 
 
 class RecorderNode(Node):
@@ -147,6 +162,8 @@ class RecorderNode(Node):
             'member_xy': [(m.x, m.y) for m in msg.members],
             'terrain_cost': np.asarray(msg.terrain_cost, dtype=np.uint8),
             'terrain_seen': np.asarray(msg.terrain_seen, dtype=np.float32),
+            'leader_path': padded_path(msg),
+            'leader_path_length': len(msg.leader_path_x),
             'cmd': self.cmd,
             'cmd_raw': self.cmd_raw,
             'filter_cause': self.filter_cause,

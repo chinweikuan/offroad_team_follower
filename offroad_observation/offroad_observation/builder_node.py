@@ -6,10 +6,12 @@ Inputs:
     /team/detections               the team members the robot detects (ADR 0009)
     /observation_costmap/costmap_raw   terrain costs without inflation (ADR 0010)
     /terrain/grid_map              which ground the robot has seen
+    /episode/status                when the episode starts, for the leader's path
 
 The pose only places the terrain grid and turns the leader's position into a relative
 one; the observation itself holds only relative and local information. Nothing is
-published until every input has arrived once.
+published until every input has arrived once. The leader's path (leader_path.py) starts
+when the episode does, as the baseline's; before that it is empty.
 """
 
 import math
@@ -20,11 +22,13 @@ from grid_map_msgs.msg import GridMap
 from nav2_msgs.msg import Costmap as CostmapMsg
 from nav_msgs.msg import Odometry
 from offroad_msgs.msg import (
-    MemberObservation, Observation, PersonArray, PersonDetectionArray,
+    EpisodeStatus, MemberObservation, Observation, PersonArray, PersonDetectionArray,
 )
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 
+from offroad_observation.leader_path import LeaderPath
 from offroad_observation.terrain_grid import Costmap, ObservedMask, terrain_channels
 
 
@@ -71,6 +75,10 @@ class BuilderNode(Node):
         self.detections = None
         self.costmap = None
         self.observed = None
+        self.episode_start = None  # the running episode's start time
+        self.leader_path = LeaderPath()
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(EpisodeStatus, '/episode/status', self.on_status, latched)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.create_subscription(PersonArray, '/team/ground_truth', self.on_people, 10)
         self.create_subscription(
@@ -80,6 +88,13 @@ class BuilderNode(Node):
         self.create_subscription(GridMap, '/terrain/grid_map', self.on_grid_map, 1)
         self.publisher = self.create_publisher(Observation, '/observation', 10)
         self.create_timer(1.0 / rate, self.on_timer)
+
+    def on_status(self, msg: EpisodeStatus):
+        if msg.status != EpisodeStatus.STATUS_RUNNING:
+            return
+        if msg.start_time != self.episode_start:
+            self.episode_start = msg.start_time
+            self.leader_path.reset()
 
     def on_odom(self, msg: Odometry):
         self.odom = msg
@@ -146,6 +161,14 @@ class BuilderNode(Node):
         cost, seen = terrain_channels(self.costmap, self.observed, x, y, yaw)
         obs.terrain_cost = cost.reshape(-1).tolist()
         obs.terrain_seen = seen.reshape(-1).tolist()
+        if self.episode_start is not None:
+            # The detections into the pose's frame, with the pose now, as the leader.
+            members = {d.id: (x + c * d.x - s * d.y, y + s * d.x + c * d.y)
+                       for d in self.detections.values() if d.id != self.leader_id}
+            path = self.leader_path.update(
+                (x, y, yaw), (self.leader.x, self.leader.y), members)
+            obs.leader_path_x = path[:, 0].astype(float).tolist()
+            obs.leader_path_y = path[:, 1].astype(float).tolist()
         return obs
 
 

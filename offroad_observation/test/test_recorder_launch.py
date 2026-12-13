@@ -46,6 +46,9 @@ def observation(k):
                    MemberObservation(id=2), MemberObservation(id=3)]
     msg.terrain_cost = [k] * 256
     msg.terrain_seen = [1.0] * 256
+    if k >= 3:  # the path from the episode's start: k points along x
+        msg.leader_path_x = [float(i) for i in range(k)]
+        msg.leader_path_y = [0.5] * k
     return msg
 
 
@@ -123,6 +126,14 @@ class TestSavedEpisode(unittest.TestCase):
         np.testing.assert_array_equal(data['member_detected'][0], [True, False, False])
         self.assertEqual(data['terrain_cost'].shape, (ROWS, 256))
         self.assertEqual(int(data['terrain_cost'][7, 0]), 7)
+        # The leader's path, padded with NaN; empty before the episode.
+        self.assertEqual(data['leader_path'].shape, (ROWS, 64, 2))
+        np.testing.assert_array_equal(data['leader_path_length'],
+                                      [0, 0, 0, *range(3, ROWS)])
+        self.assertTrue(np.isnan(data['leader_path'][0]).all())
+        np.testing.assert_allclose(data['leader_path'][7, :7, 0], np.arange(7))
+        np.testing.assert_allclose(data['leader_path'][7, :7, 1], 0.5)
+        self.assertTrue(np.isnan(data['leader_path'][7, 7:]).all())
         # Every row after the first few has the command, the true pose and the people.
         last = -1
         np.testing.assert_allclose(data['cmd'][last], [0.5, 0.0])
