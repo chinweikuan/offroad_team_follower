@@ -82,7 +82,7 @@ Team position may move the robot within 10–20 m of the leader, but not closer:
 - All metrics are computed from **simulator ground truth**, sampled every 0.1 s, never from the robot's own perception.
 - **Hard constraints use absolute thresholds**: safety, passing between team members, and tipping over must meet the threshold no matter what the comparison is.
 - **All other metrics are relative**: they are compared against the baseline system.
-- Relative thresholds are set only after the baseline has been measured. They were set after phase 2.f's measurements, as margins (ADR 0021). Thresholds marked "provisional" are reviewed after the first measurements.
+- Relative thresholds are set only after the baseline has been measured. They were set after phase 2.f's measurements, as margins (ADR 0021). The one marked "provisional", the close time, was reviewed after them and kept (ADR 0017).
 
 ### 5.2 Metrics
 
@@ -92,7 +92,7 @@ Team position may move the robot within 10–20 m of the leader, but not closer:
 | Task | Fraction of time with at least one person behind the robot | Order by distance traveled along the route; resting people count. Time with nobody behind after a scripted overtake left nobody behind is excused, until someone is behind again (ADR 0017) | Relative | Within 5 points of baseline |
 | Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping or waiting, the robot has stopped within 20 m of the leader, along the trail; from farther than 20 m, 5 s plus the time to close to 20 m at 1 m/s (ADR 0017) | Relative | Within 10 points of baseline |
 | Safety | Minimum distance to anyone | Robot-caused approaches only (see note 1). The safety filter enforces it (see note 2) | Absolute | ≥ 0.5 m |
-| Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1): a stretch within 1.5 m counts from when the robot has closed in on that person by 5 cm, counted from 1 s before the stretch (ADR 0017). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s (provisional) |
+| Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1): a stretch within 1.5 m counts from when the robot has closed in on that person by 5 cm, counted from 1 s before the stretch (ADR 0017). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s |
 | Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | At most 0.1 more per run than baseline |
 | Safety | People interventions per run | Stretches of commands the shared filter slowed or stopped for a person (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | At most 0.05 more per run than baseline |
 | Social | Passes between two team members | The robot's footprint crosses, by its own move, the line between two members less than 3 m apart, between them (ADR 0017) | Absolute | 0 |
@@ -110,7 +110,7 @@ All metrics are computed offline from the recorded runs. The first 5 s of each r
 
 ### 5.3 Overall Acceptance
 
-- Every absolute threshold is met in every scenario.
+- Every absolute threshold is met in every scenario, in every run (ADR 0017, note of 2026-12-13).
 - No relative metric is worse than the baseline, within its confidence interval: the worse end of the interval of its difference from the baseline stays within its threshold, the margin (ADR 0021).
 - At least one or two metrics are clearly better than the baseline: the whole interval is beyond the margin on the better side.
 - Each conclusion is also checked at half and one and a half times the margins; one that holds at a single margin is reported as such.
@@ -166,5 +166,5 @@ All of these will be listed in the final limitations section.
 
 - [x] Tip-overs: absolute, 0
 - [x] Passing between team members: absolute, 0
-- [ ] Review "total time closer than 1.5 m ≤ 5 s" after the first measurements
-- [ ] Set relative thresholds after the baseline has been measured
+- [x] Review "total time closer than 1.5 m ≤ 5 s" after the first measurements: kept (ADR 0017, note of 2026-12-13)
+- [x] Set relative thresholds after the baseline has been measured (ADR 0021)

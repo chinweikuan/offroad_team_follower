@@ -21,6 +21,7 @@ setup(
     license='MIT',
     entry_points={
         'console_scripts': [
+            'check_absolute = offroad_metrics.absolute:main',
             'compare_methods = offroad_metrics.compare:main',
             'compute_metrics = offroad_metrics.compute:main',
         ],
