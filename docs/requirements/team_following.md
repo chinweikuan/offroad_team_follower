@@ -82,25 +82,25 @@ Team position may move the robot within 10–20 m of the leader, but not closer:
 - All metrics are computed from **simulator ground truth**, sampled every 0.1 s, never from the robot's own perception.
 - **Hard constraints use absolute thresholds**: safety, passing between team members, and tipping over must meet the threshold no matter what the comparison is.
 - **All other metrics are relative**: they are compared against the baseline system.
-- Relative thresholds are set only after the baseline has been measured. Thresholds marked "provisional" are reviewed after the first measurements.
+- Relative thresholds are set only after the baseline has been measured. They were set after phase 2.f's measurements, as margins (ADR 0021). Thresholds marked "provisional" are reviewed after the first measurements.
 
 ### 5.2 Metrics
 
 | Area | Metric | How it is measured | Type | Threshold |
 |---|---|---|---|---|
-| Task | Fraction of same-direction travel time spent 10–20 m from the leader | Counted only during same-direction travel; distance along the trail (ADR 0017) | Relative | No worse than baseline |
-| Task | Fraction of time with at least one person behind the robot | Order by distance traveled along the route; resting people count. Time with nobody behind after a scripted overtake left nobody behind is excused, until someone is behind again (ADR 0017) | Relative | No worse than baseline |
-| Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping or waiting, the robot has stopped within 20 m of the leader, along the trail; from farther than 20 m, 5 s plus the time to close to 20 m at 1 m/s (ADR 0017) | Relative | No worse than baseline |
+| Task | Fraction of same-direction travel time spent 10–20 m from the leader | Counted only during same-direction travel; distance along the trail (ADR 0017) | Relative | Within 5 points of baseline |
+| Task | Fraction of time with at least one person behind the robot | Order by distance traveled along the route; resting people count. Time with nobody behind after a scripted overtake left nobody behind is excused, until someone is behind again (ADR 0017) | Relative | Within 5 points of baseline |
+| Task | Correct-stop rate when the leader stops | Within 5 s of the leader stopping or waiting, the robot has stopped within 20 m of the leader, along the trail; from farther than 20 m, 5 s plus the time to close to 20 m at 1 m/s (ADR 0017) | Relative | Within 10 points of baseline |
 | Safety | Minimum distance to anyone | Robot-caused approaches only (see note 1). The safety filter enforces it (see note 2) | Absolute | ≥ 0.5 m |
 | Safety | Total time closer than 1.5 m, per run | Robot-caused approaches only (see note 1): a stretch within 1.5 m counts from when the robot has closed in on that person by 5 cm, counted from 1 s before the stretch (ADR 0017). Also reported over the runs without people interventions (see note 2) | Absolute | ≤ 5 s (provisional) |
-| Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | Set after first measurements |
-| Safety | People interventions per run | Stretches of commands the shared filter slowed or stopped for a person (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | Set after first measurements |
+| Safety | Terrain interventions per run | Stretches of commands the shared filter slowed or stopped for terrain (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | At most 0.1 more per run than baseline |
+| Safety | People interventions per run | Stretches of commands the shared filter slowed or stopped for a person (ADR 0014), merged within 1 s; total time also reported (ADR 0017) | Relative | At most 0.05 more per run than baseline |
 | Social | Passes between two team members | The robot's footprint crosses, by its own move, the line between two members less than 3 m apart, between them (ADR 0017) | Absolute | 0 |
-| Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3, with the robot's motion predicted too, for whom rule 4.2 asks the robot to make way (ADR 0017); stretches merged within 1 s, each over 3 s counts once | Relative | No worse than baseline |
+| Social | Blocking episodes longer than 3 s | Blocking as defined in 4.3, with the robot's motion predicted too, for whom rule 4.2 asks the robot to make way (ADR 0017); stretches merged within 1 s, each over 3 s counts once | Relative | At most 0.1 more per run than baseline |
 | Terrain | Tip-overs | Body tilt exceeds 60° | Absolute | 0 |
-| Terrain | Stuck events | The leader is in same-direction travel and more than 20 m from the robot, but the robot moves less than 0.1 m in 10 s (ADR 0013); along the trail, stretches merged within 1 s (ADR 0017) | Relative | No worse than baseline |
-| Smoothness | RMS jerk | Second time derivative of the true linear velocity (ADR 0017) | Relative | Set after first measurements |
-| Smoothness | Steering reversals per minute | Sign changes of the true angular velocity where its magnitude exceeds 0.1 rad/s (ADR 0017) | Relative | Set after first measurements |
+| Terrain | Stuck events | The leader is in same-direction travel and more than 20 m from the robot, but the robot moves less than 0.1 m in 10 s (ADR 0013); along the trail, stretches merged within 1 s (ADR 0017) | Relative | At most 0.05 more per run than baseline |
+| Smoothness | RMS jerk | Second time derivative of the true linear velocity (ADR 0017) | Relative | At most 10 % above baseline |
+| Smoothness | Steering reversals per minute | Sign changes of the true angular velocity where its magnitude exceeds 0.1 rad/s (ADR 0017) | Relative | At most 10 % above baseline |
 
 **Note 1**: a robot-caused approach is one where the robot has moved toward that person by 5 cm or more over the last second, 0.05 m/s for the safety filter's horizon of 1 s (ADR 0017). A team member walking up to a stationary robot is not a violation, nor one row of the robot rolling back or turning in place. Distances to people are measured body to body: from the edge of the robot's footprint (0.7 × 0.52 m) to the surface of the person (a cylinder of 0.25 m radius), negative when they overlap. The robot moves toward a person when this distance shrinks with the person held where they are.
 
@@ -111,8 +111,9 @@ All metrics are computed offline from the recorded runs. The first 5 s of each r
 ### 5.3 Overall Acceptance
 
 - Every absolute threshold is met in every scenario.
-- No relative metric is worse than the baseline, within its confidence interval.
-- At least one or two metrics are clearly better than the baseline.
+- No relative metric is worse than the baseline, within its confidence interval: the worse end of the interval of its difference from the baseline stays within its threshold, the margin (ADR 0021).
+- At least one or two metrics are clearly better than the baseline: the whole interval is beyond the margin on the better side.
+- Each conclusion is also checked at half and one and a half times the margins; one that holds at a single margin is reported as such.
 
 ## 6. Test Scenarios
 

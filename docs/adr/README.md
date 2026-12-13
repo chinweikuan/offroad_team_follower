@@ -41,3 +41,4 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0018 | [Rule program: the leader's path, Nav2's controller, rules in priority order](0018-rule-program.md) | Accepted |
 | 0019 | [Slope and step against the local slope](0019-local-slope.md) | Accepted |
 | 0020 | [Four-wheel steering for the simulation stand-in](0020-swerve-stand-in.md) | Accepted |
+| 0021 | [Relative thresholds: margins for non-inferiority](0021-relative-thresholds.md) | Accepted |
