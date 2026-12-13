@@ -297,3 +297,37 @@ which recur in every run; a larger SHRINK misses the cause and removes those too
 rule program estimates velocities the same way (`offroad_follower.tracks`), so what it
 avoids is what is measured; it notices someone speeding up about 0.5 s later.
 
+
+## Note (2026-12-13): approaches over 1 s, not in one row
+
+A robot-caused approach was one row in which the robot's own move closed on someone
+faster than 0.05 m/s, and one such row made a whole stretch within 1.5 m count. In the
+phase 2.e comparison (ADR 0018, note of 2026-12-13), 63 episodes of the teacher, the
+rules and the baseline, five stretches counted, 1.6 to 17.8 s long. Each had a single
+such row: the robot rolling back on a slope or starting (0.066 to 0.092 m/s), or turning
+0.03 rad in place, its corner swinging toward a member behind it (0.053 m/s). Over each
+stretch the robot moved away from that person, by 0.28 to 10 m; the most it closed in
+was 1.3 cm. Over all 5606 stretches within 1.5 m in those episodes, the robot itself
+never closed in by more than 1.3 cm. With skid steering such rows were as common, up to
+0.22 m/s, 2.2 cm in a row (ADR 0020).
+
+Three options: a distance the robot must close in, a number of rows in a row, or a
+higher speed. A speed above the noise, 0.25 m/s, would miss a robot creeping closer; a
+count of rows starts again at any pause. **The robot approaches someone when it has
+closed in on them by 5 cm or more over the last 1 s**, net: moving back counts against,
+so going back and forth cancels out. 5 cm is the filter's closing speed over its horizon
+(0.05 m/s for 1 s, ADR 0014), more than twice the largest noise seen.
+
+- **Time closer than 1.5 m** counts a stretch from the row at which the robot has closed
+  in on that person by 5 cm, summed from 1 s before the stretch began. A robot that
+  drives up and stops just within 1.5 m counts from the stretch's first row; a member
+  who comes up to a robot standing or driving away never counts.
+- **The minimum distance** is over the rows where the robot approaches that person, as
+  above: once it stands, someone walking closer is not the robot's doing. For 1 s after
+  the robot stops, its last 5 cm still count.
+
+On the same 63 episodes, robot-caused close time fell to 0 in all (it was 0.80 s for the
+teacher, 0.67 s for the baseline, from 1 and 4 episodes), and the lowest robot-caused
+minimum rose from 1.12 to 1.67 m; nothing else changed. The `trail` episodes above, whose
+corner came 2 to 3 cm closer to members passing beside it, were measured with the old
+definition.
