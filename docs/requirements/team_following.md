@@ -132,7 +132,7 @@ All metrics are computed offline from the recorded runs. The first 5 s of each r
 - **Seeds**: training uses seeds 0–9 999 and testing 100 000 and up, so testing meets S1–S6 in runs never trained on.
 - **The training/testing split is frozen before any experiment** and is not changed afterward.
 - **A run** (ADR 0013) starts with the team in single file on the trail and the robot in the middle of it, 10–20 m behind the leader with at least one member behind. It ends after 240 s or when the leader reaches the end of the route. It ends early, as a failure, when the robot tips over, gets stuck for 30 s or leaves the map. Every run starts the simulation afresh.
-- **Runs**: start with 10 runs per scenario per method and compute confidence intervals. If the intervals are too wide to separate the methods, add runs.
+- **Runs**: start with 10 runs per scenario per method and compute confidence intervals: of the difference from the baseline, paired by scenario and seed, by a bootstrap that resamples within each scenario (ADR 0013). If the intervals are too wide to separate the methods, add runs.
 - **Methods compared**:
   1. Baseline: a classical system with the same sensors as the student
   2. Privileged teacher: the baseline's rule program with privileged inputs (ADR 0011)

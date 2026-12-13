@@ -239,3 +239,47 @@ The numbers of phase 2.c and its follow-up (ADR 0017 and 0018, notes of 2026-12-
 were measured with this fault. They are left as they are; the comparisons in them
 paired the same episodes, and later batches start cleanly.
 
+
+## Implementation note (2026-12-13, confidence intervals)
+
+Confidence intervals come in phase 2.f, not phase 4: the relative thresholds are set from
+them, and the requirements (section 6) ask for them from the first 10 runs per scenario
+on. `compare_methods` (offroad_metrics) takes two metric tables, the baseline's and a
+method's:
+
+- **Paired** by scenario and seed. The team follows the same script whatever the robot
+  does (ADR 0012), so the difference in each pair leaves out how hard that seed is.
+  Episodes that do not pair, or were not saved, are an error, not left out.
+- **A percentile bootstrap** of the mean difference, method minus baseline: 10 000
+  resamples, 95 %. Many metrics are counts that are almost always 0, or bounded
+  fractions; a t interval would assume a normal difference they do not have.
+- **Stratified by scenario**: each resample draws every scenario's pairs from its own,
+  as many as it has, so a resample is still 10 pairs of each.
+- Over all scenarios together, which the acceptance (section 5.3) uses, and over each on
+  its own, to find where a difference comes from; 10 pairs make those intervals wide.
+- A metric empty in a pair leaves that pair out of it. A rate is the total of its count
+  over the total of its base in each resample: `correct_stop_rate` is correct stops over
+  evaluated stops, so an episode without one weighs nothing.
+
+On the phase 2.f batch, S1 to S7 x 10 seeds, the teacher against the baseline, RPP:
+
+| Metric | Baseline | Teacher | Difference, 95 % interval |
+|---|---|---|---|
+| In range | 0.830 | 0.871 | +0.040 [+0.014, +0.073] |
+| Someone behind | 0.918 | 0.953 | +0.034 [+0.008, +0.066] |
+| Correct stops | 19 of 26 | 20 of 25 | +0.07 [0, +0.18] |
+| Minimum gap | 1.07 m | 1.14 m | +0.074 [+0.032, +0.120] m |
+| Robot-caused minimum gap | 2.11 m | 2.14 m | +0.034 [-0.029, +0.097] m |
+| Terrain interventions | 0.057 | 0.086 | +0.029 [-0.029, +0.100] |
+| People interventions | 0.014 | 0 | -0.014 [-0.043, 0] |
+| Blocking | 1.89 s | 1.17 s | -0.72 [-1.03, -0.44] s |
+| RMS jerk | 0.648 | 0.485 | -0.162 [-0.203, -0.129] |
+| Steering reversals per minute | 4.12 | 0.23 | -3.89 [-4.08, -3.71] |
+
+Robot-caused close time, passes between, tip-overs and stuck events were 0 in every
+episode of both.
+
+Paired is not identical: the episodes of a pair differ by up to 0.4 s in length, as the
+end at 240 s or at the end of the route falls on a different row. In S4 seed 100009 the
+teacher's episode, 0.3 s longer, has a stop of the leader that the baseline's does not.
+Whether a stop is evaluated also depends on the robot, through its deadline.
