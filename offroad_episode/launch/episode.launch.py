@@ -13,6 +13,11 @@ at 0.6 m/s, to check the terrain), or the rule program with Nav2's RPP or MPPI
 controller on true inputs but the map from point clouds (rules_rpp, rules_mppi; ADR 0018,
 phase 2.c), on the teacher's, true inputs and the terrain map from the DEM (teacher_rpp,
 teacher_mppi; phase 2.e), or on the baseline's (baseline_rpp, baseline_mppi; phase 2.d).
+
+teacher_shadow:=true runs the teacher in shadow mode beside any method (ADR 0018): its
+rule program and RPP controller in the teacher namespace, on true inputs and the terrain
+map from the DEM, with its command on /teacher/cmd_vel, recorded but not sent. DAgger's
+labels come from it (phase 3).
 """
 
 from launch import LaunchDescription
@@ -24,6 +29,7 @@ from offroad_team.episode import make_episode
 from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
 
+TEACHER_MAP = '/teacher/terrain/grid_map'
 METHODS = ('none', 'forward', 'trail', 'rules_rpp', 'rules_mppi', 'teacher_rpp',
            'teacher_mppi', 'baseline_rpp', 'baseline_mppi')
 
@@ -51,25 +57,37 @@ def launch_setup(context):
         'trail': [Node(package='offroad_episode', executable='trail', output='screen',
                        parameters=[{'use_sim_time': True, 'terrain': terrain}])],
     }
+
+    def rule_program(inputs, controller, grid_map_topic, namespace='',
+                     cmd_vel_topic='/cmd_vel_raw'):
+        return [
+            Node(package='offroad_follower', executable='follower', output='screen',
+                 namespace=namespace,
+                 parameters=[{'use_sim_time': True, 'terrain': terrain, 'inputs': inputs,
+                              'memory_time': float(arg('memory_time'))}]),
+            include('offroad_control', 'controller.launch.py', {
+                'controller': controller, 'grid_map_topic': grid_map_topic,
+                'namespace': namespace, 'cmd_vel_topic': cmd_vel_topic}),
+        ]
+
     # rules_*: the rule program on true inputs, its costmap on the map from point clouds
     # (phase 2.c); teacher_*: the same on the terrain map from the DEM (phase 2.e);
     # baseline_*: on the baseline's inputs (phase 2.d, offroad_follower.baseline),
     # remembering people memory_time s.
-    teacher_map = include('offroad_terrain', 'teacher_terrain_map.launch.py',
-                          {'terrain': terrain})
-    for prefix, inputs, grid_map_topic, extra in (
-            ('rules', 'truth', '/terrain/grid_map', []),
-            ('teacher', 'truth', '/teacher/terrain/grid_map', [teacher_map]),
-            ('baseline', 'baseline', '/terrain/grid_map', [])):
+    for prefix, inputs, grid_map_topic in (
+            ('rules', 'truth', '/terrain/grid_map'),
+            ('teacher', 'truth', TEACHER_MAP),
+            ('baseline', 'baseline', '/terrain/grid_map')):
         for controller in ('rpp', 'mppi'):
-            methods[f'{prefix}_{controller}'] = [
-                *extra,
-                Node(package='offroad_follower', executable='follower', output='screen',
-                     parameters=[{'use_sim_time': True, 'terrain': terrain, 'inputs': inputs,
-                                  'memory_time': float(arg('memory_time'))}]),
-                include('offroad_control', 'controller.launch.py',
-                        {'controller': controller, 'grid_map_topic': grid_map_topic}),
-            ]
+            methods[f'{prefix}_{controller}'] = rule_program(inputs, controller, grid_map_topic)
+    shadow = arg('teacher_shadow').lower() == 'true'
+    teacher = []
+    if method.startswith('teacher_') or shadow:
+        teacher.append(include('offroad_terrain', 'teacher_terrain_map.launch.py',
+                               {'terrain': terrain}))
+    if shadow:
+        teacher += rule_program('truth', 'rpp', TEACHER_MAP, namespace='teacher',
+                                cmd_vel_topic='/teacher/cmd_vel')
     return [
         include('offroad_worlds', 'world.launch.py', {
             'terrain': terrain, 'real_time_factor': arg('real_time_factor'),
@@ -81,12 +99,14 @@ def launch_setup(context):
             'scenario': scenario, 'seed': seed, 'wait_for_start': 'true'}),
         include('offroad_safety', 'safety_filter.launch.py', {}),
         *methods[method],
+        *teacher,
         include('offroad_observation', 'recorder.launch.py', {
             'output_dir': arg('output_dir'), 'episode': name}),
         # The rule program's controller takes seconds to activate (offroad_control).
         Node(package='offroad_episode', executable='episode_monitor', output='screen',
              parameters=[{'use_sim_time': True, 'terrain': terrain,
-                          'require_command': method.startswith(('rules_', 'teacher_', 'baseline_'))}]),
+                          'require_command': method.startswith(('rules_', 'teacher_', 'baseline_')),
+                          'require_teacher_command': shadow}]),
     ]
 
 
@@ -102,6 +122,8 @@ def generate_launch_description():
                               description='file name without .npz; empty for <scenario>_<seed>'),
         DeclareLaunchArgument('memory_time', default_value='30.0',
                               description='s the baseline remembers people out of sight'),
+        DeclareLaunchArgument('teacher_shadow', default_value='false',
+                              description='true runs the teacher in shadow mode'),
         DeclareLaunchArgument('real_time_factor', default_value='0',
                               description='0 runs as fast as it can'),
         OpaqueFunction(function=launch_setup),

@@ -31,11 +31,11 @@ ros2 launch offroad_control controller.launch.py controller:=rpp   # or mppi
 | `plan` (nav_msgs/Path) | In: the route from the rule program (offroad_follower) |
 | `speed_limit` (nav2_msgs/SpeedLimit) | In: the plan's speed limit, in m/s |
 | `/odom` | In: the robot's velocity |
-| `/cmd_vel_raw` | Out: the command, before the safety filter |
+| `/cmd_vel_raw` | Out: the command, before the safety filter; `cmd_vel_topic` |
 
 No route, or a speed limit of zero, gives a zero command without calling the
-controller. A launch argument `namespace` runs it beside another one, as the teacher in
-shadow mode will (ADR 0018). Its costmap reads the terrain map on `grid_map_topic`: the
+controller. Launch arguments `namespace` and `cmd_vel_topic` run it beside another one,
+as the teacher in shadow mode does (`teacher`, `/teacher/cmd_vel`; ADR 0018). Its costmap reads the terrain map on `grid_map_topic`: the
 map from point clouds (`/terrain/grid_map`) by default, the teacher's
 (`/teacher/terrain/grid_map`, offroad_terrain) for the teacher.
 
