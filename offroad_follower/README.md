@@ -80,8 +80,9 @@ Then, from the lowest priority to the highest (section 4.1):
 ## Tests
 
 - `test/test_path.py`: the straight start, a U-shaped bend measured along the path, a
-  leader walking back beside the path and on again, new ground, cutting the path, past
-  the far end.
+  leader walking back beside the path and on again, a leader stepping aside and turning
+  back, sideways drift that still extends it, new ground, cutting the path, past the far
+  end.
 - `test/test_tracks.py`: the velocity over the window, zero at first, forgotten out of
   sight.
 - `test/test_route.py`: from the robot to the target, blending to the offset, backing up
