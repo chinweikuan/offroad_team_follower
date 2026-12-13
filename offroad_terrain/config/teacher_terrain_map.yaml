@@ -1,0 +1,21 @@
+teacher_terrain_map_node:
+  ros__parameters:
+    use_sim_time: true
+    # The teacher's map (ADR 0018): from the DEM and the people's true positions, every
+    # 0.1 s. The DEM's file and size come from the launch file (offroad_worlds).
+    people_topic: /team/ground_truth
+    output_topic: /teacher/terrain/grid_map
+    map_frame: odom
+    robot_frame: base_footprint
+    period_sec: 0.1
+    # As config/terrain_map.yaml, so that the two maps differ only in their data;
+    # test/test_teacher_config.py checks it.
+    resolution: 0.15
+    map_length_x: 12.0
+    map_length_y: 12.0
+    neighbor_cells: 2
+    step_cells: 1
+    slope_window_cells: 2
+    # offroad_team's cylinders (team_node.py).
+    person_radius: 0.25
+    person_height: 1.7

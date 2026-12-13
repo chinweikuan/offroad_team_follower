@@ -1,6 +1,7 @@
 # offroad_terrain
 
-Robot-centric terrain map from point clouds, ported from ros2_offroad_follower.
+Robot-centric terrain map from point clouds, ported from ros2_offroad_follower, and the
+teacher's terrain map from the DEM (ADR 0018).
 
 | Layer | Meaning |
 |---|---|
@@ -22,6 +23,7 @@ the map works at any elevation.
 | `terrain_mapper` (library) | The computation, without ROS |
 | `classifyObstacleCells` | Which cells of a scan are obstacles rather than terrain (known issue #4) |
 | `terrain_map_node` | Point clouds in (`/terrain_camera/points`); `/terrain/grid_map`, `/terrain/elevation_points` and `/terrain/obstacle_points` out |
+| `computeSlopeAndStep` | The slope and step layers from the elevation, shared by both maps (`slope_step.hpp`) |
 
 ```bash
 ros2 launch offroad_worlds world.launch.py
@@ -46,6 +48,39 @@ ground there is seen free, or after `obstacle_max_age_sec` out of view.
 - `test/test_obstacle_classifier.cpp`: the classifier's requirements.
 - `test/test_person_obstacle.launch.py`: a person 3 m ahead on the real terrain is an
   obstacle and leaves the elevation at the true ground.
+
+## The teacher's map
+
+The teacher plans on complete, exact terrain (ADR 0011, ADR 0018): the same grid map,
+12 x 12 m around the robot in 0.15 m cells, computed every 0.1 s from the DEM the world is
+made of, with every person at their true position. The teacher's costmap reads it with
+the same layer and thresholds, so the two maps differ only in their data.
+
+| Layer | Meaning |
+|---|---|
+| `elevation` | The DEM at the cell's center, interpolated bilinearly as offroad_worlds does; none outside the DEM |
+| `slope`, `step` | As the map from point clouds computes them (`computeSlopeAndStep`, same parameters) |
+| `obstacle` | Each cell that overlaps a person's 0.25 m circle: the ground there plus 1.7 m |
+
+| Part | Use |
+|---|---|
+| `dem_terrain_map` (library) | `demHeight` and `DemTerrainMap`, without ROS (`dem_terrain_map.hpp`); `loadNpy` reads `heights.npy` |
+| `teacher_terrain_map_node` | Robot pose from TF and `/team/ground_truth` in; `/teacher/terrain/grid_map` out |
+
+```bash
+ros2 launch offroad_worlds world.launch.py
+ros2 launch offroad_terrain teacher_terrain_map.launch.py   # terrain:=<a real terrain>
+```
+
+- `test/test_dem_terrain_map.cpp`: the DEM's height at grid points, between them and
+  outside; the map's layers, its grid as the map from point clouds', flat ground, ramps
+  of 10 to 40 degrees, the shared slope and step, no ground outside the DEM, the cells a
+  person covers and how tall, people moving and off the map.
+- `test/test_npy.cpp`: float32 and float64, row and column order, and what it refuses.
+- `test/test_teacher_config.py`: the two maps' configurations agree.
+- `test/test_teacher_terrain_map.launch.py`: on the real terrain the teacher's map is the
+  DEM to 1 mm and agrees with the map from point clouds where that one has seen the
+  ground.
 
 ## Limits
 
