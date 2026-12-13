@@ -10,8 +10,9 @@ run_episodes stops the launch then, which makes the recorder save. method select
 drives the robot, through the safety filter (ADR 0014): none (it stands still), forward
 (straight ahead at 0.5 m/s, to check the filter), trail (along the trail's center line
 at 0.6 m/s, to check the terrain), or the rule program with Nav2's RPP or MPPI
-controller on interim inputs (rules_rpp, rules_mppi; ADR 0018, phase 2.c), or on the
-baseline's (baseline_rpp, baseline_mppi; phase 2.d).
+controller on true inputs but the map from point clouds (rules_rpp, rules_mppi; ADR 0018,
+phase 2.c), on the teacher's, true inputs and the terrain map from the DEM (teacher_rpp,
+teacher_mppi; phase 2.e), or on the baseline's (baseline_rpp, baseline_mppi; phase 2.d).
 """
 
 from launch import LaunchDescription
@@ -23,8 +24,8 @@ from offroad_team.episode import make_episode
 from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
 
-METHODS = ('none', 'forward', 'trail', 'rules_rpp', 'rules_mppi', 'baseline_rpp',
-           'baseline_mppi')
+METHODS = ('none', 'forward', 'trail', 'rules_rpp', 'rules_mppi', 'teacher_rpp',
+           'teacher_mppi', 'baseline_rpp', 'baseline_mppi')
 
 
 def include(package, name, arguments):
@@ -50,16 +51,24 @@ def launch_setup(context):
         'trail': [Node(package='offroad_episode', executable='trail', output='screen',
                        parameters=[{'use_sim_time': True, 'terrain': terrain}])],
     }
-    # rules_*: the rule program on true inputs (phase 2.c); baseline_*: on the baseline's
-    # (phase 2.d, offroad_follower.baseline), remembering people memory_time s.
-    for inputs, prefix in (('truth', 'rules'), ('baseline', 'baseline')):
+    # rules_*: the rule program on true inputs, its costmap on the map from point clouds
+    # (phase 2.c); teacher_*: the same on the terrain map from the DEM (phase 2.e);
+    # baseline_*: on the baseline's inputs (phase 2.d, offroad_follower.baseline),
+    # remembering people memory_time s.
+    teacher_map = include('offroad_terrain', 'teacher_terrain_map.launch.py',
+                          {'terrain': terrain})
+    for prefix, inputs, grid_map_topic, extra in (
+            ('rules', 'truth', '/terrain/grid_map', []),
+            ('teacher', 'truth', '/teacher/terrain/grid_map', [teacher_map]),
+            ('baseline', 'baseline', '/terrain/grid_map', [])):
         for controller in ('rpp', 'mppi'):
             methods[f'{prefix}_{controller}'] = [
+                *extra,
                 Node(package='offroad_follower', executable='follower', output='screen',
                      parameters=[{'use_sim_time': True, 'terrain': terrain, 'inputs': inputs,
                                   'memory_time': float(arg('memory_time'))}]),
                 include('offroad_control', 'controller.launch.py',
-                        {'controller': controller}),
+                        {'controller': controller, 'grid_map_topic': grid_map_topic}),
             ]
     return [
         include('offroad_worlds', 'world.launch.py', {
@@ -77,7 +86,7 @@ def launch_setup(context):
         # The rule program's controller takes seconds to activate (offroad_control).
         Node(package='offroad_episode', executable='episode_monitor', output='screen',
              parameters=[{'use_sim_time': True, 'terrain': terrain,
-                          'require_command': method.startswith(('rules_', 'baseline_'))}]),
+                          'require_command': method.startswith(('rules_', 'teacher_', 'baseline_'))}]),
     ]
 
 
