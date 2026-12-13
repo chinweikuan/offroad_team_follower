@@ -14,6 +14,9 @@ Each observation on /observation adds one row with what was latest at that momen
                     before the filter, NaN when there was none, and why the filter
                     changed it (offroad_msgs/SafetyFilter CAUSE_*); NaN and NO_FILTER
                     before the first
+    teacher_cmd     (linear, angular) of the latest /teacher/cmd_vel, the teacher's
+                    command in shadow mode (ADR 0018): what it would send, never sent;
+                    NaN without the teacher and before its first
     speed_limit     m/s, the latest /speed_limit (nav2_msgs/SpeedLimit) of the rule
                     program (ADR 0018), NaN for methods without one and before the first
     robot_pose      true (x, y, z, roll, pitch, yaw) from /odom, for the metrics
@@ -70,6 +73,7 @@ class RecorderNode(Node):
         self.cmd = NAN2
         self.cmd_raw = NAN2
         self.filter_cause = NO_FILTER
+        self.teacher_cmd = NAN2
         self.speed_limit = math.nan
         self.odom = None
         self.people = None  # {id: (x, y, z)}
@@ -83,6 +87,7 @@ class RecorderNode(Node):
         self.create_subscription(TeamEvent, '/team/event', self.on_event, latched)
         self.create_subscription(Observation, '/observation', self.on_observation, 50)
         self.create_subscription(Twist, '/cmd_vel', self.on_cmd, 10)
+        self.create_subscription(Twist, '/teacher/cmd_vel', self.on_teacher_cmd, 10)
         self.create_subscription(SafetyFilter, '/safety/filter', self.on_filter, 10)
         self.create_subscription(SpeedLimit, '/speed_limit', self.on_speed_limit, 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
@@ -90,6 +95,9 @@ class RecorderNode(Node):
 
     def on_cmd(self, msg: Twist):
         self.cmd = (msg.linear.x, msg.angular.z)
+
+    def on_teacher_cmd(self, msg: Twist):
+        self.teacher_cmd = (msg.linear.x, msg.angular.z)
 
     def on_filter(self, msg: SafetyFilter):
         self.cmd_raw = (msg.raw_linear, msg.raw_angular)
@@ -142,6 +150,7 @@ class RecorderNode(Node):
             'cmd': self.cmd,
             'cmd_raw': self.cmd_raw,
             'filter_cause': self.filter_cause,
+            'teacher_cmd': self.teacher_cmd,
             'speed_limit': self.speed_limit,
             'robot_pose': pose,
             'robot_twist': twist,

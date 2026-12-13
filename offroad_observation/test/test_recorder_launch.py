@@ -57,6 +57,7 @@ class TestRecorder(unittest.TestCase):
             node = rclpy.create_node('test_recorder')
             obs_pub = node.create_publisher(Observation, '/observation', 50)
             cmd_pub = node.create_publisher(Twist, '/cmd_vel', 10)
+            teacher_pub = node.create_publisher(Twist, '/teacher/cmd_vel', 10)
             filter_pub = node.create_publisher(SafetyFilter, '/safety/filter', 10)
             limit_pub = node.create_publisher(SpeedLimit, '/speed_limit', 10)
             odom_pub = node.create_publisher(Odometry, '/odom', 10)
@@ -89,8 +90,12 @@ class TestRecorder(unittest.TestCase):
                 # The method asked for 0.8 m/s; the filter slowed it for terrain.
                 filtered = SafetyFilter(raw_linear=0.8, linear=0.5,
                                         cause=SafetyFilter.CAUSE_TERRAIN)
+                # The teacher in shadow mode would have turned.
+                teacher = Twist()
+                teacher.linear.x, teacher.angular.z = 0.4, 0.3
                 for publisher, msg in ((people_pub, people), (odom_pub, odom),
                                        (cmd_pub, cmd), (filter_pub, filtered),
+                                       (teacher_pub, teacher),
                                        (limit_pub, SpeedLimit(speed_limit=0.6))):
                     publisher.publish(msg)
                 time.sleep(0.05)  # let the recorder take them before the observation
@@ -124,6 +129,7 @@ class TestSavedEpisode(unittest.TestCase):
         np.testing.assert_allclose(data['cmd_raw'][last], [0.8, 0.0], rtol=1e-6)
         self.assertEqual(int(data['filter_cause'][last]), SafetyFilter.CAUSE_TERRAIN)
         self.assertAlmostEqual(float(data['speed_limit'][last]), 0.6)
+        np.testing.assert_allclose(data['teacher_cmd'][last], [0.4, 0.3])
         np.testing.assert_allclose(data['robot_pose'][last], [7.0, 0, 0, 0, 0, 0])
         np.testing.assert_array_equal(data['people_ids'], [0, 1])
         self.assertEqual(data['people_xyz'].shape, (ROWS, 2, 3))
