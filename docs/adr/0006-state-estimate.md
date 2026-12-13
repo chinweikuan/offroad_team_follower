@@ -67,3 +67,9 @@ mostly reflect the stand-in, not Go2.
 The terrain map no longer forgets cells after 10 s; it keeps them until they leave the
 map, 6 m from the robot (ADR 0016). Old cells would be misplaced by a real robot's drift,
 so this rests on the true pose; with drift, the map would need an age limit again.
+
+## Note (2026-12-13)
+
+DiffDrive is gone (ADR 0020), and with it the wheel odometry on /wheel_odom that option B
+could have used. The state estimate is unchanged. Drift for the external validity check
+would be added to the true pose directly.

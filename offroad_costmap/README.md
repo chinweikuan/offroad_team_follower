@@ -54,7 +54,7 @@ the Nav2 cost values.
   a real one (ADR 0007).
 - The costmap remembers nothing outside the 12 x 12 m terrain map: cells it leaves are
   cleared.
-- The thresholds fit the four-wheel skid-steer stand-in, not Go2.
+- The thresholds fit the wheeled stand-in (ADR 0003, ADR 0016, ADR 0020), not Go2.
 
 ## Build
 

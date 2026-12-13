@@ -148,7 +148,7 @@ The leader or team members do something that was not anticipated in training.
 ## 8. Out of Scope and Assumptions
 
 - A physical robot (Unitree Go2) and physical beacon hardware (UWB)
-- Quadruped locomotion: a four-wheel skid-steer stand-in is used (ADR 0003)
+- Quadruped locomotion: a wheeled stand-in with four steered wheels is used (ADR 0003, ADR 0020)
 - Team members follow scripts. Their only reaction to the robot is to step around it when it is in their way; they never slow down or wait for it, so their progress along the trail does not depend on the method. In Gazebo they are cylinders without collision, which the terrain camera sees (ADR 0012)
 - No walking animation
 - The beacon is assumed perfect, with no noise and no dropouts
