@@ -2,7 +2,8 @@
 
 The robot stands at (1, 2) facing +y. The test publishes its odometry and transform, a
 12 x 12 m terrain map around it with a small ledge 3 m ahead and an unseen patch behind,
-detections and the leader's true position, and checks the observation.
+detections and the leader's true position, and that the episode runs, and checks the
+observation, the leader's path among it.
 """
 
 import math
@@ -20,9 +21,12 @@ from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 from nav_msgs.msg import Odometry
+from offroad_follower.path import KEEP_BEHIND
 from offroad_msgs.msg import (
-    Observation, Person, PersonArray, PersonDetection, PersonDetectionArray,
+    EpisodeStatus, Observation, Person, PersonArray, PersonDetection,
+    PersonDetectionArray,
 )
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Float32MultiArray, MultiArrayDimension
 
 X, Y, YAW = 1.0, 2.0, math.pi / 2
@@ -130,6 +134,9 @@ class TestObservation(unittest.TestCase):
                 (node.create_publisher(PersonDetectionArray, '/team/detections', 10),
                  detections()),
             ]
+            latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+            node.create_publisher(EpisodeStatus, '/episode/status', latched).publish(
+                EpisodeStatus(status=EpisodeStatus.STATUS_RUNNING, start_time=1.0))
             received = []
             node.create_subscription(Observation, '/observation', received.append, 10)
             end = time.monotonic() + 60.0
@@ -139,10 +146,11 @@ class TestObservation(unittest.TestCase):
                     publisher.publish(msg)
                 rclpy.spin_once(node, timeout_sec=0.1)
                 # Once the costmap has the terrain, the ledge is in the observation.
-                if received and max(received[-1].terrain_cost) == 254:
+                if (received and max(received[-1].terrain_cost) == 254
+                        and received[-1].leader_path_x):
                     obs = received[-1]
                     break
-            self.assertIsNotNone(obs, 'no observation with the terrain in it')
+            self.assertIsNotNone(obs, 'no observation with the terrain and the path in it')
         finally:
             rclpy.shutdown()
 
@@ -170,3 +178,14 @@ class TestObservation(unittest.TestCase):
         self.assertEqual(seen[cell(-3.5, 0.3)], 0.0, 'the unseen patch')
         self.assertEqual(seen[cell(-3.5, -0.3)], 0.0, 'the unseen patch')
         self.assertEqual(seen[cell(2.0, 0.3)], 1.0)
+
+        # The leader's path, as the baseline starts it: KEEP_BEHIND behind the robot, away
+        # from the nearest person, then through the robot and everyone seen ahead in
+        # order to the leader, every detection but the leader's (offroad_follower).
+        path = np.stack([obs.leader_path_x, obs.leader_path_y], axis=-1)
+        back = -KEEP_BEHIND * np.array([1.5, -2.0]) / 2.5
+        np.testing.assert_allclose(path[0], back, atol=1e-4)
+        np.testing.assert_allclose(path[-1], [12.0, -1.0], atol=1e-4)
+        for corner in ([0.0, 0.0], [1.5, -2.0], [9.0, 0.0]):
+            self.assertLess(np.min(np.hypot(*(path - corner).T)), 1e-4)
+        self.assertTrue(np.all(np.hypot(*np.diff(path, axis=0).T) <= 1.0 + 1e-4))

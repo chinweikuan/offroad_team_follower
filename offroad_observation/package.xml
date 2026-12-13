@@ -15,6 +15,7 @@
   <exec_depend>grid_map_msgs</exec_depend>
   <exec_depend>offroad_msgs</exec_depend>
   <exec_depend>offroad_costmap</exec_depend>
+  <exec_depend>offroad_follower</exec_depend>
   <exec_depend>nav2_costmap_2d</exec_depend>
   <exec_depend>nav2_lifecycle_manager</exec_depend>
   <exec_depend>launch</exec_depend>
