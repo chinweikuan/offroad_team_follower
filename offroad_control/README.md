@@ -35,7 +35,9 @@ ros2 launch offroad_control controller.launch.py controller:=rpp   # or mppi
 
 No route, or a speed limit of zero, gives a zero command without calling the
 controller. A launch argument `namespace` runs it beside another one, as the teacher in
-shadow mode will (ADR 0018).
+shadow mode will (ADR 0018). Its costmap reads the terrain map on `grid_map_topic`: the
+map from point clouds (`/terrain/grid_map`) by default, the teacher's
+(`/teacher/terrain/grid_map`, offroad_terrain) for the teacher.
 
 | File | |
 |---|---|

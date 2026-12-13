@@ -1,4 +1,8 @@
-"""The controller node (ADR 0018) with RPP or MPPI: controller:=rpp or controller:=mppi."""
+"""The controller node (ADR 0018) with RPP or MPPI: controller:=rpp or controller:=mppi.
+
+Its costmap reads the terrain map on grid_map_topic: the map from point clouds
+(/terrain/grid_map) by default, or the teacher's (/teacher/terrain/grid_map, ADR 0018).
+"""
 
 from pathlib import Path
 
@@ -17,12 +21,16 @@ def nodes(context):
     config = Path(get_package_share_directory('offroad_control')) / 'config'
     return [Node(package='offroad_control', executable='controller_node', output='screen',
                  namespace=context.launch_configurations['namespace'],
-                 parameters=[str(config / 'costmap.yaml'), str(config / f'{controller}.yaml')])]
+                 parameters=[str(config / 'costmap.yaml'), str(config / f'{controller}.yaml'),
+                             {'terrain_layer.grid_map_topic':
+                              context.launch_configurations['grid_map_topic']}])]
 
 
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('controller', default_value='rpp', description=str(CONTROLLERS)),
         DeclareLaunchArgument('namespace', default_value=''),
+        DeclareLaunchArgument('grid_map_topic', default_value='/terrain/grid_map',
+                              description="the terrain map the controller's costmap reads"),
         OpaqueFunction(function=nodes),
     ])

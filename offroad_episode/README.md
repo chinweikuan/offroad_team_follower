@@ -64,9 +64,10 @@ recorded as `timeout` or `crashed`, and the next one runs anyway.
 `method` selects what drives the robot, always through the safety filter (ADR 0014).
 The rule program (ADR 0018) with Nav2's RPP or MPPI controller: `baseline_rpp` and
 `baseline_mppi` on the baseline's inputs, remembering people out of sight
-`memory_time` s (30 by default; phase 2.d); `rules_rpp` and `rules_mppi` on true
-inputs, until the teacher's (phase 2.e). Three more are test methods, none of them
-compared:
+`memory_time` s (30 by default; phase 2.d); `teacher_rpp` and `teacher_mppi` on the
+teacher's, true inputs and the terrain map from the DEM (phase 2.e); `rules_rpp` and
+`rules_mppi` on true inputs but the map from point clouds, which separates what the
+terrain map alone changes. Three more are test methods, none of them compared:
 
 | Method | |
 |---|---|
