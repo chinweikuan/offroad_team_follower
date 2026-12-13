@@ -22,6 +22,21 @@ when the recording is missing), the time the rows cover after the warm-up
 | `terrain.py` | Terrain metrics |
 | `smoothness.py` | Smoothness metrics, from the true motion |
 | `compute.py` | `compute_metrics`: one row per episode, as CSV |
+| `compare.py` | `compare_methods`: a method against the baseline, with confidence intervals |
+
+A method is compared with the baseline from their two tables:
+
+```bash
+ros2 run offroad_metrics compare_methods baseline.csv method.csv --out compare.csv
+```
+
+Episodes are paired by scenario and seed, as the team follows the same script in both.
+For each metric it gives the baseline's and the method's value, their difference (method
+minus baseline) and its 95 % interval: a percentile bootstrap of 10 000 resamples that
+draws each scenario's pairs from its own. One row per metric over all scenarios
+(`scenario` is `all`), then over each scenario; without `--out` only the first are
+printed. A rate is its totals: correct stops over evaluated stops. Why, in ADR 0013 (note
+of 2026-12-13).
 
 ## Metrics
 
@@ -65,6 +80,11 @@ when there is nothing to measure, such as no stop to evaluate.
   blocking that flickers, and blocking too short to count.
 - `test/test_smoothness.py`: jerk of constant acceleration and of a cubic speed profile,
   not across a gap; reversals beyond the threshold, noise around zero, per minute.
+- `test/test_compare.py`: the same episodes differ by nothing; a shift in every pair is
+  its interval exactly, whatever the spread between seeds; resampling within each
+  scenario; one scenario with a difference; episodes that do not pair or were not saved;
+  an empty metric; a rate of totals, not a mean of rates; booleans; the same interval
+  each time.
 - `test/test_terrain.py`: tipping at 60 degrees; stuck after 10 s behind a walking leader,
   not when close, the leader not walking, creeping, or the situation broken; getting
   stuck twice.
