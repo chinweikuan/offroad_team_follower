@@ -97,6 +97,30 @@ def test_four_drive_wheels_at_the_corners_touch_the_ground(sim):
     assert corners == {(True, True), (True, False), (False, True), (False, False)}
 
 
+def test_every_wheel_steers_about_z_at_its_center(sim):
+    """Four-wheel steering (ADR 0020): each wheel hangs from a revolute joint about the
+    body's z axis at the wheel's center, and SwerveDrive drives those joints and wheels at
+    the corners where they are."""
+    joints = {j.get('name'): j for j in sim.iter('joint')}
+    poses = link_poses(sim)
+    plugin = next(p for p in sim.iter('plugin')
+                  if p.get('name') == 'offroad_description::SwerveDrive')
+    corners = plugin.findall('corner')
+    assert len(corners) == 4
+    for corner in corners:
+        steer, wheel = joints[corner.get('steer')], joints[corner.get('wheel')]
+        assert steer.get('type') == 'revolute'
+        assert steer.find('parent').get('link') == 'base_link'
+        assert [float(v) for v in steer.find('axis').get('xyz').split()] == [0, 0, 1]
+        assert wheel.find('parent').get('link') == steer.find('child').get('link')
+        assert [float(v) for v in wheel.find('origin').get('xyz').split()] == [0, 0, 0]
+        center = poses[wheel.find('child').get('link')][1]
+        base = poses['base_link'][1]
+        assert center[0] - base[0] == pytest.approx(float(corner.get('x')))
+        assert center[1] - base[1] == pytest.approx(float(corner.get('y')))
+    assert not any(p.get('name') == 'gz::sim::systems::DiffDrive' for p in sim.iter('plugin'))
+
+
 def test_only_wheels_can_touch_flat_ground(sim):
     """Every other collision is clearly above the ground, so the wheels carry the weight."""
     poses = link_poses(sim)
@@ -159,8 +183,9 @@ def test_body_mass_is_the_hardware_model_mass(hardware):
 
 
 def test_the_ballast_keeps_the_total_mass(sim, hardware):
+    """The body's mass as on hardware; the wheels and their steering links come on top."""
     wheels = sum(float(link.find('inertial/mass').get('value')) for link in sim.iter('link')
-                 if link.get('name').startswith('drive_wheel_'))
+                 if link.get('name').startswith(('drive_wheel_', 'steer_')))
     assert mass_and_center(sim)[0] == pytest.approx(mass_and_center(hardware)[0] + wheels)
 
 

@@ -11,9 +11,10 @@ starts at (x, y) facing yaw, tilted to lie flat on the ground (spawn_pose.py).
 from pathlib import Path
 
 from launch import LaunchDescription
+from ament_index_python.packages import get_package_prefix
 from launch.actions import (
-    DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction,
-    TimerAction,
+    AppendEnvironmentVariable, DeclareLaunchArgument, ExecuteProcess,
+    IncludeLaunchDescription, OpaqueFunction, TimerAction,
 )
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
@@ -43,6 +44,11 @@ def launch_setup(context):
     spawn_args['extra_sensors'] = arg('extra_sensors')
 
     return [
+        # The robot's SwerveDrive plugin (offroad_description, ADR 0020), also where the
+        # workspace's environment hooks were not sourced, as in other packages' tests.
+        AppendEnvironmentVariable(
+            'GZ_SIM_SYSTEM_PLUGIN_PATH',
+            str(Path(get_package_prefix('offroad_description')) / 'lib')),
         ExecuteProcess(
             cmd=['gz', 'sim', '-s', '-r', '--headless-rendering', str(files.sdf)],
             output='screen'),
