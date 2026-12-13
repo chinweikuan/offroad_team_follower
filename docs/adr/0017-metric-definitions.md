@@ -331,3 +331,35 @@ teacher, 0.67 s for the baseline, from 1 and 4 episodes), and the lowest robot-c
 minimum rose from 1.12 to 1.67 m; nothing else changed. The `trail` episodes above, whose
 corner came 2 to 3 cm closer to members passing beside it, were measured with the old
 definition.
+
+## Note (2026-12-13): the close-time threshold, and absolute thresholds per run
+
+**5 s of robot-caused close time per run stays, no longer provisional.** It was set in
+the first draft of the requirements without a stated reason, to be reviewed after the
+first measurements. The reason now: safety is the minimum distance's, 0.5 m, enforced
+by the filter (ADR 0014); 1.5 m is the distance at which the team is comfortable, where
+a short lapse can be borne. Close time counts from the robot's 5 cm approach to the end
+of the stretch within 1.5 m, so one lapse lasts as long as the encounter. Over the 140
+episodes of phase 2.f (S1 to S7 x 10 seeds, the baseline and the teacher with RPP), of
+7359 stretches within 1.5 m, by anyone's doing:
+
+| | Baseline | Teacher |
+|---|---|---|
+| Stretches per run | 46 | 59 |
+| Length, median / 95th percentile | 0.2 / 2.8 s | 0.2 / 1.6 s |
+| Those within 1.3 m, median / 90th percentile | 4.4 / 10.6 s | 4.4 / 11.5 s |
+| Longest | 25.0 s | 36.5 s |
+
+Most are people passing the robot at the edge of 1.5 m. Those that come closer last
+4.4 s at the median: one lapse in a typical close encounter is within 5 s. One in a long
+encounter, over 10 s in about one in ten, is not, as the robot then stayed close. None of
+the 7359 counted as robot-caused; the robot-caused minimum was at least 1.61 m. 0 s would
+fail a run for one 5 cm drift, which a learned policy may well have; 1 or 2 s would
+have no better reason than 5.
+
+**Every run meets every absolute threshold** (requirements, section 5.3, "in every
+scenario"): the minimum distance, the close time, passes between and tip-overs are per
+run, and one close call is not made up for by nine runs far away, as an average would.
+A run in which the robot approached no one has no robot-caused minimum and meets it.
+`check_absolute` (offroad_metrics) checks a method's table so; both the baseline and the
+teacher met all four in all 70 runs.
