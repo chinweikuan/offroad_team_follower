@@ -38,6 +38,13 @@ draws each scenario's pairs from its own. One row per metric over all scenarios
 printed. A rate is its totals: correct stops over evaluated stops. Why, in ADR 0013 (note
 of 2026-12-13).
 
+Each relative metric of the requirements has a margin (ADR 0021): `margin`, in the
+metric's units; `worse` when the worse end of the interval is beyond it on the worse
+side; `clearly_better` when the whole interval is beyond it on the better side; and the
+same at half and one and a half times the margins (`worse_x0.5`, `better_x1.5`, ...).
+The last lines give the acceptance's relative part over all scenarios: the metrics worse
+than the baseline and those clearly better (to standard error without `--out`).
+
 ## Metrics
 
 | Area | Column | Meaning |
@@ -84,7 +91,9 @@ when there is nothing to measure, such as no stop to evaluate.
   its interval exactly, whatever the spread between seeds; resampling within each
   scenario; one scenario with a difference; episodes that do not pair or were not saved;
   an empty metric; a rate of totals, not a mean of rates; booleans; the same interval
-  each time.
+  each time. Judging: a fraction, events and a margin of the baseline at their margins,
+  an interval across zero, half and one and a half margins, every relative metric with
+  a threshold, and the acceptance's lines.
 - `test/test_terrain.py`: tipping at 60 degrees; stuck after 10 s behind a walking leader,
   not when close, the leader not walking, creeping, or the situation broken; getting
   stuck twice.

@@ -3,7 +3,9 @@
 import numpy as np
 import pytest
 
-from offroad_metrics.compare import compare, compare_tables, pair, strata_resamples
+from offroad_metrics.compare import (HIGHER, LOWER, THRESHOLDS, Threshold, acceptance,
+                                     compare, compare_tables, judge, pair,
+                                     strata_resamples)
 
 
 def table(values, scenarios=('S1', 'S2'), seeds=range(100000, 100010), **columns):
@@ -112,3 +114,68 @@ def test_the_interval_is_the_same_each_time():
     a = first(compare_tables(table(values), table(other), resamples=300))
     b = first(compare_tables(table(values), table(other), resamples=300))
     assert (a['low'], a['high']) == (b['low'], b['high'])
+
+
+# Judging against the margins (ADR 0021).
+
+def test_a_fraction_may_be_lower_by_its_margin_but_no_more():
+    t = Threshold(HIGHER, 0.05)
+    assert judge(t, 0.83, -0.05, 0.02)['worse'] is False
+    assert judge(t, 0.83, -0.0501, 0.02)['worse'] is True
+    # Clearly better: the whole interval at least the margin above.
+    assert judge(t, 0.83, 0.05, 0.09)['clearly_better'] is True
+    assert judge(t, 0.83, 0.0499, 0.09)['clearly_better'] is False
+
+
+def test_events_may_be_more_by_their_margin_but_no_more():
+    t = Threshold(LOWER, 0.1)
+    assert judge(t, 0.06, -0.03, 0.1)['worse'] is False
+    assert judge(t, 0.06, -0.03, 0.1001)['worse'] is True
+    assert judge(t, 0.06, -0.3, -0.1)['clearly_better'] is True
+    assert judge(t, 0.06, -0.3, -0.0999)['clearly_better'] is False
+
+
+def test_a_margin_of_the_baseline_is_in_the_metric_s_units():
+    t = Threshold(LOWER, 0.10, of_baseline=True)
+    row = judge(t, 4.0, -0.1, 0.4)
+    assert row['margin'] == pytest.approx(0.4)
+    assert row['worse'] is False
+    assert judge(t, 4.0, -0.1, 0.41)['worse'] is True
+
+
+def test_an_interval_across_zero_is_neither_worse_nor_clearly_better():
+    row = judge(Threshold(HIGHER, 0.05), 0.8, -0.03, 0.03)
+    assert (row['worse'], row['clearly_better']) == (False, False)
+
+
+def test_the_judgment_at_half_and_one_and_a_half_margins():
+    # 0.04 worse at the low end: within 0.05 and 0.075, beyond 0.025.
+    row = judge(Threshold(HIGHER, 0.05), 0.8, -0.04, 0.0)
+    assert (row['worse_x0.5'], row['worse'], row['worse_x1.5']) == (True, False, False)
+    # 0.06 better at the low end: beyond 0.025 and 0.05, not 0.075.
+    row = judge(Threshold(HIGHER, 0.05), 0.8, 0.06, 0.1)
+    assert (row['better_x0.5'], row['clearly_better'], row['better_x1.5']) == (
+        True, True, False)
+
+
+def test_a_metric_without_a_threshold_is_not_judged():
+    row = judge(None, 1.0, -5.0, 5.0)
+    assert set(row.values()) == {None}
+
+
+def test_every_relative_metric_of_the_requirements_has_a_threshold():
+    assert set(THRESHOLDS) == {
+        'in_range_fraction', 'someone_behind_fraction', 'correct_stop_rate',
+        'terrain_interventions', 'people_interventions', 'blocking_events',
+        'stuck_events', 'rms_jerk', 'reversals_per_min'}
+
+
+def test_the_acceptance_names_what_is_worse_and_what_is_clearly_better():
+    # The method is 0.1 lower in range in every pair, and has less jerk by half.
+    keys = dict(in_range_fraction=[0.8] * 20, rms_jerk=[1.0] * 20)
+    method = dict(in_range_fraction=[0.7] * 20, rms_jerk=[0.5] * 20)
+    rows = compare_tables(table([0.0] * 20, **keys), table([0.0] * 20, **method),
+                          resamples=200)
+    text = acceptance(rows).splitlines()[0]
+    assert text == ('margins: worse than the baseline: in_range_fraction; '
+                    'clearly better: rms_jerk')
