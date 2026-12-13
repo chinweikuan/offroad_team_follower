@@ -32,8 +32,8 @@ when the recording is missing), the time the rows cover after the warm-up
 | Task | `someone_behind_fraction` | Fraction of the time with someone behind the robot along the trail, resting people included, leaving out the time after a scripted overtake left nobody behind until someone is again (ADR 0017) |
 | Task | `someone_behind_any`, `someone_behind_excused_s` | The same fraction over all the time; the s left out |
 | Task | `stops_total`, `stops_evaluated`, `stops_correct`, `correct_stop_rate` | The leader's stops; those still going at their deadline; those where the robot had stopped within 20 m by then |
-| Safety | `min_gap`, `min_robot_caused_gap` | m, body to body: the smallest to anyone; the smallest while the robot approached them |
-| Safety | `robot_caused_close_s` | s within 1.5 m of someone, from the robot's first approach in each such stretch |
+| Safety | `min_gap`, `min_robot_caused_gap` | m, body to body: the smallest to anyone; the smallest while the robot approached them: closed in by 5 cm over the last 1 s |
+| Safety | `robot_caused_close_s` | s within 1.5 m of someone, from when the robot has closed in on them by 5 cm in each such stretch, counted from 1 s before it |
 | Safety | `terrain_interventions`, `terrain_intervention_s` | Stretches the filter slowed or stopped for terrain, merged within 1 s; their total time |
 | Safety | `people_interventions`, `people_intervention_s` | The same for people |
 | Social | `passes_between` | The whole robot crossing, by its own move, the line between two people closer than 3 m, between them |
@@ -54,7 +54,10 @@ when there is nothing to measure, such as no stop to evaluate.
   recording and a missing one.
 - `test/test_safety.py`: distances with the robot's heading; a robot driving up to
   someone and a person walking up to the robot; time close counted from the robot's
-  approach within a stretch, and once for two people; interventions merged within 1 s.
+  approach within a stretch, and once for two people; one row of rolling back or of
+  turning in place, a member catching up with a robot driving away, a robot stopping
+  just within 1.5 m, creeping closer, and someone walking closer to a robot that
+  stopped; interventions merged within 1 s.
 - `test/test_social.py`: driving between two people, apart or outside them, in single
   file between them, someone walking past a standing robot, cutting across between two
   walking; standing in someone's way, a member heading toward the leader or not, a leader
