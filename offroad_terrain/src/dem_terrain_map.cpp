@@ -86,9 +86,9 @@ void DemTerrainMap::update(
 
     bool is_obstacle = false;
     for (const auto & person : people) {
-      const double nearest_x = 
+      const double nearest_x =
           std::clamp(person.x(), position.x() - res / 2, position.x() + res / 2);
-      const double nearest_y = 
+      const double nearest_y =
           std::clamp(person.y(), position.y() - res / 2, position.y() + res / 2);
       const double dx = nearest_x - person.x();
       const double dy = nearest_y - person.y();
