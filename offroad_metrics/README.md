@@ -23,6 +23,7 @@ when the recording is missing), the time the rows cover after the warm-up
 | `smoothness.py` | Smoothness metrics, from the true motion |
 | `compute.py` | `compute_metrics`: one row per episode, as CSV |
 | `compare.py` | `compare_methods`: a method against the baseline, with confidence intervals |
+| `absolute.py` | `check_absolute`: a method's absolute thresholds in every run |
 
 A method is compared with the baseline from their two tables:
 
@@ -44,6 +45,19 @@ side; `clearly_better` when the whole interval is beyond it on the better side; 
 same at half and one and a half times the margins (`worse_x0.5`, `better_x1.5`, ...).
 The last lines give the acceptance's relative part over all scenarios: the metrics worse
 than the baseline and those clearly better (to standard error without `--out`).
+
+A method's absolute thresholds are checked from its table alone:
+
+```bash
+ros2 run offroad_metrics check_absolute method.csv
+```
+
+Every run must meet them: robot-caused minimum distance at least 0.5 m (a run where the
+robot approached no one meets it), robot-caused close time at most 5 s, no pass between
+and no tip-over. Per scenario and threshold it gives the runs, those that fail and their
+seeds, and the worst value; then the close time over the runs without people
+interventions, reported, not judged; and last, whether every run met them (ADR 0017,
+note of 2026-12-13).
 
 ## Metrics
 
@@ -87,6 +101,10 @@ when there is nothing to measure, such as no stop to evaluate.
   blocking that flickers, and blocking too short to count.
 - `test/test_smoothness.py`: jerk of constant acceleration and of a cubic speed profile,
   not across a gap; reversals beyond the threshold, noise around zero, per minute.
+- `test/test_absolute.py`: every threshold met, at its edges and just beyond, one pass
+  between and one tip-over, a robot that approached no one, one run failing its
+  scenario, an episode not saved, and close time over the runs without people
+  interventions.
 - `test/test_compare.py`: the same episodes differ by nothing; a shift in every pair is
   its interval exactly, whatever the spread between seeds; resampling within each
   scenario; one scenario with a difference; episodes that do not pair or were not saved;

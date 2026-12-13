@@ -67,7 +67,7 @@ def read_table(path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def _number(cell: str) -> float:
+def number(cell: str) -> float:
     if cell in ('', None):
         return float('nan')
     if cell in ('True', 'False'):
@@ -98,7 +98,7 @@ def pair(baseline: list[dict], method: list[dict]):
         raise ValueError(f'the episodes do not pair, {missing}')
     keys = sorted(tables[0])
     columns = [c for c in baseline[0] if c not in NOT_METRICS and c in method[0]]
-    arrays = [{c: np.array([_number(t[k][c]) for k in keys]) for c in columns}
+    arrays = [{c: np.array([number(t[k][c]) for k in keys]) for c in columns}
               for t in tables]
     return keys, arrays[0], arrays[1]
 
