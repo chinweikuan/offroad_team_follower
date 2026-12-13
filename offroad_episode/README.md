@@ -67,7 +67,11 @@ The rule program (ADR 0018) with Nav2's RPP or MPPI controller: `baseline_rpp` a
 `memory_time` s (30 by default; phase 2.d); `teacher_rpp` and `teacher_mppi` on the
 teacher's, true inputs and the terrain map from the DEM (phase 2.e); `rules_rpp` and
 `rules_mppi` on true inputs but the map from point clouds, which separates what the
-terrain map alone changes. Three more are test methods, none of them compared:
+terrain map alone changes. `--launch-args teacher_shadow:=true` also runs the teacher
+in shadow mode beside any method (ADR 0018): the rule program and RPP in the `teacher`
+namespace on the teacher's inputs, its command recorded as `teacher_cmd` and never sent.
+DAgger's labels come from it (phase 3). Three more are test methods, none of them
+compared:
 
 | Method | |
 |---|---|

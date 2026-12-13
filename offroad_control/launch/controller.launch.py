@@ -2,6 +2,8 @@
 
 Its costmap reads the terrain map on grid_map_topic: the map from point clouds
 (/terrain/grid_map) by default, or the teacher's (/teacher/terrain/grid_map, ADR 0018).
+It publishes its command on cmd_vel_topic: /cmd_vel_raw, through the safety filter, to
+drive; /teacher/cmd_vel for the teacher in shadow mode, recorded but not sent.
 """
 
 from pathlib import Path
@@ -23,7 +25,8 @@ def nodes(context):
                  namespace=context.launch_configurations['namespace'],
                  parameters=[str(config / 'costmap.yaml'), str(config / f'{controller}.yaml'),
                              {'terrain_layer.grid_map_topic':
-                              context.launch_configurations['grid_map_topic']}])]
+                              context.launch_configurations['grid_map_topic'],
+                              'cmd_vel_topic': context.launch_configurations['cmd_vel_topic']}])]
 
 
 def generate_launch_description():
@@ -32,5 +35,7 @@ def generate_launch_description():
         DeclareLaunchArgument('namespace', default_value=''),
         DeclareLaunchArgument('grid_map_topic', default_value='/terrain/grid_map',
                               description="the terrain map the controller's costmap reads"),
+        DeclareLaunchArgument('cmd_vel_topic', default_value='/cmd_vel_raw',
+                              description='where the command goes'),
         OpaqueFunction(function=nodes),
     ])
