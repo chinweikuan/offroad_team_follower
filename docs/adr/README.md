@@ -42,3 +42,4 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0019 | [Slope and step against the local slope](0019-local-slope.md) | Accepted |
 | 0020 | [Four-wheel steering for the simulation stand-in](0020-swerve-stand-in.md) | Accepted |
 | 0021 | [Relative thresholds: margins for non-inferiority](0021-relative-thresholds.md) | Accepted |
+| 0022 | [Imitation learning: behavior cloning, then DAgger with the teacher in shadow](0022-imitation-learning.md) | Accepted |
