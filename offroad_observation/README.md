@@ -35,8 +35,10 @@ it stops; one run is one episode. Each row has the observation (its fields and t
 policy vector), the latest `/cmd_vel`, the method's command before the safety filter and
 why the filter changed it (`/safety/filter`, ADR 0014), the teacher's command in shadow
 mode (`/teacher/cmd_vel`, NaN without it; ADR 0018), the robot's true pose and
-velocity, and every person's true position and state. The response to row k usually arrives after it, in row
-k + 1. Once per file it also keeps the episode's start and end (`/episode/status`) and
+velocity, and every person's true position and state. The response of a method driven by
+the observation to row k usually arrives after it, in row k + 1; the teacher computes at
+20 Hz from its own inputs, and its command in row k is the nearest in time
+(offroad_learning). Once per file it also keeps the episode's start and end (`/episode/status`) and
 the scenario's event (`/team/event`); rows before the start and its 5 s warm-up are not
 part of the episode's metrics. A file is written under a temporary name and renamed
 when complete, and a second SIGINT during the save is ignored, so a file that exists is
