@@ -12,7 +12,9 @@ Each observation on /observation adds one row with what was latest at that momen
                     PATH_POINTS points from behind the robot, NaN after the last; how
                     many it had, 0 before the episode starts
     cmd             (linear, angular) of the latest /cmd_vel, NaN before the first.
-                    The response to row k usually arrives after it, in row k + 1.
+                    A method driven by the observation answers row k in row k + 1;
+                    the teacher, at 20 Hz on its own inputs, has its command nearest
+                    in time to row k in row k itself (offroad_learning).
     cmd_raw, filter_cause
                     from the latest /safety/filter (ADR 0014): the method's command
                     before the filter, NaN when there was none, and why the filter
