@@ -53,7 +53,8 @@ scenarios S1 to S6; S7 and the testing seeds, 100000 and up, are not touched bef
 evaluation (requirements, section 6).
 
 The network, its training and DAgger's aggregation are written by CWK; the data, the
-policy's node and the batches around them by Claude.
+policy's node and the batches around them by Claude. (Changed: Claude writes all of
+phase 3; see the note of 2026-12-14.)
 
 ## Options and decisions
 
@@ -211,8 +212,94 @@ validation episodes; the testing seeds wait for phase 4.
   rather than how to handle them, and look good on S1 to S7. S8, unseen terrain, tests
   this, so it must not be dropped from phase 4 for time.
 - Imitation is bounded by the teacher. Beating it is left to learning from a reward:
-  residual RL in phase 5, whose core CWK writes too. The rounds' recordings, with the
+  residual RL in phase 5, whose core CWK writes too (changed: CWK designs it and Claude
+  implements it; see the note of 2026-12-14). The rounds' recordings, with the
   metrics' ground truth, can also serve offline RL if phase 5 needs a fallback.
 - The architecture and the loss live in the training code; changing them means
   training again on the same data, until phase 4. After it, the student's evaluation
   must run again.
+
+## Note (2026-12-14)
+
+**Who writes what.** Claude now writes the network, its training and DAgger's
+aggregation, so that what is wrong with the approach is found early. For phase 5's
+residual RL, CWK decides the design and Claude implements it.
+
+**The network's size.** `default` has 159 378 parameters, not about 100 000 (the vector
+is 151 numbers). Its p99 latency was 11.5 ms, over the 10 ms; sizes are still to be
+compared.
+
+**Behavior cloning on 300 episodes failed in two ways.**
+
+- *Copycat, from the present velocity alone.* The velocity follows the teacher's last
+  command, which changes slowly, so the network learned to repeat it (output moved
+  1.02 times the input velocity, median). Offline error 0.008 m/s; driving S1 seed 9000,
+  in range 10% of the time against the teacher's 100%. Remedies: leave the velocity out
+  (`--drop-velocity`), or hide it in half of each batch while training
+  (`--mask-velocity 0.5`, ChauffeurNet's past motion dropout).
+- *No turning back.* The teacher's leader is nearly always ahead (|angular| p50 0.003,
+  p99 0.097 rad/s). On seed 9000 of S1 to S6 both remedies hardly turned (in range 0.39
+  and 0.60, the teacher 0.96). This is the shift DAgger exists for.
+
+## Note (2026-12-15)
+
+**Measuring a change.** Training seeds 0, 1 and 2 on the same data drove in range 0.80,
+0.81 and 0.73 of the time; one checkpoint driving the same 30 episodes twice gave 9.8
+and 7.1 s too close. A change is therefore judged on two training seeds (each episode
+the mean of the two) with a paired bootstrap over the 30 validation episodes. Offline
+loss did not rank checkpoints by their driving.
+
+**Changes.**
+
+- *The epoch is chosen on the student's states.* The loss on the validation seeds, the
+  teacher's driving, rose as DAgger data grew (round 3 stopped at epoch 1). Each round's
+  seed 1000 r + 16 is held out to choose the epoch (`dataset.held_out`).
+- *A deadband.* Near a stop a regression outputs near 0, not 0, and the robot crept on.
+  The node sends a linear command under 0.05 m/s as 0 (`stop_below`): 3.5 s less too
+  close [1.3, 6.2], 1.3 fewer reversals a minute [0.4, 2.1], the rest unchanged.
+- *Velocity masked, not dropped.* Rerun as separate lineages, 3 rounds each: in round 3
+  masking was in range 0.07 more [0.02, 0.13] and had someone behind 0.12 more [0.04,
+  0.21]. Each lineage was collected once.
+
+**The rounds** (velocity masked, means of two seeds, 30 episodes):
+
+| Round | In range | Someone behind | Too close s | People interventions | RMS jerk | Reversals /min | Correct stops |
+|---|---|---|---|---|---|---|---|
+| 1 | 0.71 | 0.63 | 21.1 | 0.95 | 1.16 | 5.8 | 0.14 |
+| 2 | 0.77 | 0.78 | 18.0 | 0.78 | 1.30 | 7.7 | 0.22 |
+| 3 | 0.82 | 0.87 | 15.7 | 0.45 | 1.19 | 6.1 | 0.27 |
+| 4 | 0.79 | 0.82 | 13.8 | 0.28 | 1.18 | 6.1 | 0.27 |
+| 5 | 0.85 | 0.85 | 7.6 | 0.08 | 1.18 | 6.5 | 0.45 |
+| 6 | 0.77 | 0.75 | 15.5 | 0.23 | 1.44 | 10.2 | 0.23 |
+| Baseline | 0.86 | 0.87 | 0 | 0 | 0.71 | 4.6 | 0.91 |
+| Teacher | 0.89 | 0.90 | 0 | 0 | 0.52 | 0.17 | 0.91 |
+
+The stopping rule does not fit. It stops at round 4, clearly better than round 3 in no
+metric, yet round 5 then had 6.2 s less too close [1.7, 11.3]; round 6, run past the
+limit to check, was worse than round 5 in nearly every metric (in range −0.09 [−0.15,
+−0.03]). The rounds differ by about the noise, so the best round on validation is
+partly luck, and round 5's numbers are optimistic. Against the baseline, round 5 is not
+clearly different in range and someone behind, and clearly worse in the rest.
+
+**What the remaining error is.** A probe: the same training with every person's script
+state added to the input. The held-out loss fell only from 0.168 to 0.154 (by half
+where the leader walked back, not at all where they waited), so most of the error is
+not from judging the leader's mode. Training loss is 0.02 to 0.04 against 0.15 to 0.17
+held out.
+
+**Stops.** 10 of round 5's 12 failed stops were at the right distance with the robot
+crawling at 0.06 to 0.2 m/s, just over the deadband, while the shadow teacher sent 0:
+the teacher's 0 and its walking speeds average to a crawl. The other 2 started 33 m
+away; the baseline and the teacher failed them too.
+
+A stop head (`--stop-head`) learns "under 0.05 m/s" as a class by cross-entropy; when
+driving, a probability over 0.5 sends 0. Trained with the command it made the command
+worse (held-out 0.177 and 0.190 against 0.166 and 0.171). With its gradient stopped
+(`--detach-stop`) the command is unchanged, and the head alone gave correct stops 0.68
+against 0.45, not clearly [−0.17, +0.59], but in range −0.08 [−0.12, −0.04], reversals
++2.3 a minute [0.9, 3.8] and jerk +0.16 [0.07, 0.26]: it stopped the walking robot 2 to
+3% of the time (under 1% without), each time cutting its speed to 0. It stays off by
+default.
+
+**Next:** smooth the command at the output (rate limits, hysteresis on stopping), then
+the overfitting (size, weight decay, dropout), each judged as above.
