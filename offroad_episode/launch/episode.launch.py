@@ -12,7 +12,9 @@ drives the robot, through the safety filter (ADR 0014): none (it stands still), 
 at 0.6 m/s, to check the terrain), or the rule program with Nav2's RPP or MPPI
 controller on true inputs but the map from point clouds (rules_rpp, rules_mppi; ADR 0018,
 phase 2.c), on the teacher's, true inputs and the terrain map from the DEM (teacher_rpp,
-teacher_mppi; phase 2.e), or on the baseline's (baseline_rpp, baseline_mppi; phase 2.d).
+teacher_mppi; phase 2.e), on the baseline's (baseline_rpp, baseline_mppi; phase 2.d), or
+Policy 1, the network in the checkpoint `model` (student; ADR 0022, phase 3); it sends 0
+m/s for a linear command slower than `stop_below` (0 turns that off).
 
 teacher_shadow:=true runs the teacher in shadow mode beside any method (ADR 0018): its
 rule program and RPP controller in the teacher namespace, on true inputs and the terrain
@@ -31,7 +33,8 @@ from offroad_worlds.dem import DEFAULT, DemTerrain
 
 TEACHER_MAP = '/teacher/terrain/grid_map'
 METHODS = ('none', 'forward', 'trail', 'rules_rpp', 'rules_mppi', 'teacher_rpp',
-           'teacher_mppi', 'baseline_rpp', 'baseline_mppi')
+           'teacher_mppi', 'baseline_rpp', 'baseline_mppi', 'student')
+ML_PYTHON = '/opt/ml/bin/python'  # PyTorch's environment in the container (phase 0.4)
 
 
 def include(package, name, arguments):
@@ -80,6 +83,13 @@ def launch_setup(context):
             ('baseline', 'baseline', '/terrain/grid_map')):
         for controller in ('rpp', 'mppi'):
             methods[f'{prefix}_{controller}'] = rule_program(inputs, controller, grid_map_topic)
+    if method == 'student':
+        if not arg('model'):
+            raise ValueError('method student needs model:=<checkpoint .pt>')
+    methods['student'] = [Node(
+        package='offroad_learning', executable='student', output='screen',
+        prefix=ML_PYTHON, parameters=[{'use_sim_time': True, 'model': arg('model'),
+                                       'stop_below': float(arg('stop_below'))}])]
     shadow = arg('teacher_shadow').lower() == 'true'
     teacher = []
     if method.startswith('teacher_') or shadow:
@@ -105,7 +115,8 @@ def launch_setup(context):
         # The rule program's controller takes seconds to activate (offroad_control).
         Node(package='offroad_episode', executable='episode_monitor', output='screen',
              parameters=[{'use_sim_time': True, 'terrain': terrain,
-                          'require_command': method.startswith(('rules_', 'teacher_', 'baseline_')),
+                          'require_command': method.startswith(
+                              ('rules_', 'teacher_', 'baseline_', 'student')),
                           'require_teacher_command': shadow}]),
     ]
 
@@ -122,6 +133,10 @@ def generate_launch_description():
                               description='file name without .npz; empty for <scenario>_<seed>'),
         DeclareLaunchArgument('memory_time', default_value='30.0',
                               description='s the baseline remembers people out of sight'),
+        DeclareLaunchArgument('model', default_value='',
+                              description="method student: the policy's checkpoint (.pt)"),
+        DeclareLaunchArgument('stop_below', default_value='0.05',
+                              description='method student: m/s below which it sends 0'),
         DeclareLaunchArgument('teacher_shadow', default_value='false',
                               description='true runs the teacher in shadow mode'),
         DeclareLaunchArgument('real_time_factor', default_value='0',

@@ -33,6 +33,9 @@ SPAN_TOLERANCE = 0.1            # of the frames' nominal span
 LIMITS = np.array([[-0.5, 1.0],  # linear m/s
                    [-1.5, 1.5]])  # angular rad/s (ADR 0022)
 VALIDATION_SEEDS = range(9000, 9005)
+# Round r of DAgger uses seeds 1000 r to 1000 r + 16; its last is held out of training to
+# choose the epoch on the student's own states (`held_out`).
+HELD_OUT = 16
 TESTING_SEEDS = 100000          # and up
 TESTING_SCENARIOS = ('S7', 'S8')
 REASONS = ('warm_up', 'no_label', 'no_path', 'span')
@@ -157,3 +160,14 @@ def split(data: Data, validation_seeds=VALIDATION_SEEDS) -> tuple[Data, Data]:
     same (ADR 0022)."""
     validation = np.isin(data.seed, list(validation_seeds))
     return data.subset(~validation), data.subset(validation)
+
+
+def held_out(data: Data) -> tuple[Data, Data]:
+    """(train, selection): the DAgger rounds' last seeds (1000 r + 16), where the student
+    drove and the teacher labelled in shadow, set apart to choose the epoch. Validation
+    seeds 9000 to 9004 are the teacher's own driving; once the data is mostly the
+    student's, their loss rises while it learns to recover, and stops training early.
+    The selection is empty before any DAgger round."""
+    seed = data.seed
+    selection = (seed >= 1000) & (seed < VALIDATION_SEEDS[0]) & (seed % 1000 == HELD_OUT)
+    return data.subset(~selection), data.subset(selection)

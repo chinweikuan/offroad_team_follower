@@ -22,6 +22,7 @@ setup(
     entry_points={
         'console_scripts': [
             'measure_conflicts = offroad_learning.conflicts:main',
+            'student = offroad_learning.student_node:main',
         ],
     },
 )
