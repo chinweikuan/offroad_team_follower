@@ -1,6 +1,6 @@
 # 0022. Imitation learning: behavior cloning, then DAgger with the teacher in shadow
 
-Status: Accepted
+Status: Superseded by 0023
 Date: 2026-12-13
 
 ## Context
