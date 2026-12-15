@@ -65,6 +65,9 @@ class FollowerNode(Node):
             raise ValueError(f'inputs {self.inputs}: expected truth or baseline')
         self.baseline = BaselineInputs(
             float(self.declare_parameter('memory_time', MEMORY_TIME).value))
+        # EXPERIMENT (phase 3, 2026-12-15): the route on the path smoothed by a moving
+        # average of this half-width in m; 0 for none.
+        self.smooth_route = float(self.declare_parameter('smooth_route', 0.0).value)
         self.detections = {}  # id -> (x, y) in odom
         self.pending_detections = collections.deque(maxlen=5)
         self.tf_buffer = Buffer()
@@ -150,7 +153,18 @@ class FollowerNode(Node):
             return
         plan = self.program.step(view)
         robot_s, robot_d = view.path.project(self.pose[0], self.pose[1])
-        self.publish(route(view.path, plan, robot_s, robot_d), plan.speed)
+        if self.smooth_route > 0 and len(view.path.xy) >= 3:   # EXPERIMENT
+            from offroad_follower.path import Breadcrumbs
+            from offroad_follower.plan import replace
+            from offroad_team.trail import _smooth
+            smooth = Breadcrumbs.from_points(_smooth(view.path.xy, self.smooth_route))
+            tx, ty = view.path.point(plan.target_s, plan.offset)
+            target_s, offset = smooth.project(tx, ty)
+            rs, rd = smooth.project(self.pose[0], self.pose[1])
+            moved = replace(plan, target_s=rs + (plan.target_s - robot_s), offset=offset)
+            self.publish(route(smooth, moved, rs, rd), plan.speed)
+        else:
+            self.publish(route(view.path, plan, robot_s, robot_d), plan.speed)
         self.publish_decision(view.path, plan, robot_s, robot_d)
         reasons = '; '.join(plan.reasons)
         if reasons != self._last_reasons:
