@@ -1,30 +1,29 @@
-"""Behavior cloning (ADR 0022): train Policy 1 on recorded episodes, on the Mac's GPU.
+"""Train Policy 1 (ADR 0023) on recorded episodes, on the Mac's GPU: behavior cloning, and
+each DAgger round on all the data so far.
 
-Run in the offroad_ml conda environment (tools/ml_smoke/environment.yml):
+Run in the offroad_ml conda environment (tools/ml_smoke/environment.yml), with
+offroad_follower's path on the Python path for the labels:
 
-    PYTHONPATH=offroad_learning python -m offroad_learning.train \
-        ~/Developer/offroad_data/bc_* --size default --out runs/bc_default
+    PYTHONPATH=offroad_learning:offroad_follower python -m offroad_learning.train \
+        ~/Developer/offroad_data/bc --out runs/r0_s0 --seed 0
 
-The data is split by seed. The epoch is chosen on the DAgger rounds' last seeds (1000 r
-+ 16, the student's own states; dataset.held_out), or before any round on validation
-seeds 9000 to 9004 (the teacher's driving), whose loss is reported in both cases. The
-loss is the Huber loss on the standardized labels (model.py), averaged over both
-outputs; Adam; the validation loss is measured after every epoch, the best epoch's
-weights are kept, and training stops when it has not improved for `patience` epochs
-(early stopping). Writes <out>.pt, the
-checkpoint the policy node loads, and <out>.json: the losses per epoch, the validation
-errors in m/s and rad/s, the sizes and the time taken.
+The data is split by seed (dataset.py). The epoch is chosen on the DAgger rounds' last
+seeds (1000 r + 16, the student's own states; dataset.held_out), or before any round on
+the validation seeds (the teacher's driving), whose loss is reported in both cases.
 
-Against copycat (model.py): --drop-velocity leaves the robot's own velocity out of the
-input altogether; --mask-velocity P sets it to its mean in a fraction P of each batch's
-examples, during training only, so the network cannot rely on it but may use it.
+A hurdle model (model.py). The loss is the Huber loss on the standardized decision,
+averaged over its three outputs, on the rows where the teacher moves, plus the binary
+cross-entropy of standing still on every row, weighted by `stand_weight`; the class's
+gradient stops at its layer, so it does not change the rest. The epoch is chosen on the
+decision's loss alone: chosen on the sum under ADR 0022, a class that overfit in an epoch
+or two left the rest undertrained. Adam; the validation numbers after every epoch; the
+best epoch's weights are kept, and training stops when it has not improved for
+`patience` epochs (early stopping). The robot's own velocity is left out of the input
+unless --keep-velocity.
 
---stop-head adds the stop output (model.py), learned by binary cross-entropy against the
-teacher's linear command being slower than model.STOP_SPEED, added to the Huber loss
-(`--stop-weight`); the epoch is then chosen on their sum, the `objective`, or with
---choose-on loss on the Huber loss alone: the stop output overfit within one or two
-epochs and, chosen on the sum, left the command undertrained. --detach-stop keeps its
-gradient out of the rest of the network (model.py).
+Writes <out>.pt, the checkpoint the policy node loads, and <out>.json: the losses per
+epoch, the validation errors in metres and m/s, the stand class's recall and false
+stands, the sizes and the time taken.
 """
 
 import argparse
@@ -37,10 +36,10 @@ import numpy as np
 import torch
 from torch import nn
 
-from offroad_learning.dataset import LIMITS, Data, held_out, load, split, to_command
-from offroad_learning.features import VELOCITY, FeatureConfig, vector_size
-from offroad_learning.model import (SIZES, STOP_SPEED, Policy, Size, parameter_count,
-                                    save)
+from offroad_learning.dataset import Data, held_out, load, split
+from offroad_learning.features import FeatureConfig, vector_size
+from offroad_learning.model import SIZES, Policy, Size, parameter_count, save
+from offroad_learning.plan_labels import OUTPUTS
 
 
 def device_default() -> str:
@@ -54,82 +53,66 @@ class Tensors:
         self.grid = torch.as_tensor(data.grid, device=device)
         self.vector = torch.as_tensor(data.vector, device=device)
         self.label = torch.as_tensor(data.label, device=device)
+        self.stand = torch.as_tensor(data.stand, device=device).float()
 
     def __len__(self):
         return len(self.label)
 
     def batch(self, index):
-        return self.grid[index].float(), self.vector[index], self.label[index]
+        return (self.grid[index].float(), self.vector[index], self.label[index],
+                self.stand[index])
 
 
-def stops(label: torch.Tensor) -> torch.Tensor:
-    """(B,) 1.0 where the scaled label's linear command is slower than STOP_SPEED."""
-    low, high = LIMITS[0]
-    linear = low + (label[:, 0] + 1.0) * (high - low) / 2.0
-    return (linear.abs() < STOP_SPEED).float()
-
-
-def loss_function(model: Policy, grid, vector, label, delta: float,
-                  stop_weight: float = 1.0) -> torch.Tensor:
-    output = model(grid, vector)
-    loss = nn.functional.huber_loss(output[:, :2], model.standardize(label), delta=delta)
-    if model.stop_head:
-        loss = loss + stop_weight * nn.functional.binary_cross_entropy_with_logits(
-            output[:, 2], stops(label))
-    return loss
+def losses(model: Policy, grid, vector, label, stand, delta: float):
+    """(the decision's Huber loss summed over moving rows and averaged over outputs, the
+    stand class's cross-entropy summed over rows, the logits)."""
+    output, logit = model(grid, vector)
+    moving = stand < 0.5
+    decision = nn.functional.huber_loss(output[moving], model.standardize(label[moving]),
+                                        delta=delta, reduction='sum') / len(OUTPUTS)
+    standing = nn.functional.binary_cross_entropy_with_logits(logit, stand, reduction='sum')
+    return decision, standing, output, logit
 
 
 @torch.no_grad()
 def evaluate(model: Policy, tensors: Tensors, delta: float = 1.0,
-             batch: int = 8192, stop_weight: float = 1.0) -> dict:
-    """The loss (Huber), the mean absolute error of the commands in m/s and rad/s, and
-    the objective the epoch is chosen on: the loss, plus with the stop head its
-    cross-entropy (stop_loss) weighted; then also the share of the teacher's stops it
-    calls (stop_recall) and of its other rows it calls stops (stop_false)."""
+             batch: int = 8192) -> dict:
+    """On moving rows: the decision's loss and each output's mean absolute error, in
+    metres and m/s; on every row: the stand class's loss, the share of the teacher's
+    stands it calls (stand_recall) and of the teacher's moving rows it calls standing
+    (stand_false)."""
     model.eval()
-    total, error = 0.0, np.zeros(2)
-    stop_total, called = 0.0, np.zeros((2, 2))   # [teacher stops][called a stop]
+    decision = standing = 0.0
+    error, moving_rows = np.zeros(len(OUTPUTS)), 0
+    called = np.zeros((2, 2))   # [the teacher stands][called standing]
     for start in range(0, len(tensors), batch):
         index = torch.arange(start, min(start + batch, len(tensors)),
                              device=tensors.label.device)
-        grid, vector, label = tensors.batch(index)
-        output = model(grid, vector)
-        total += nn.functional.huber_loss(output[:, :2], model.standardize(label),
-                                          delta=delta, reduction='sum').item() / 2
-        predicted = to_command(model.label(output[:, :2]).cpu().numpy())
-        error += np.abs(predicted - to_command(label.cpu().numpy())).sum(axis=0)
-        if model.stop_head:
-            truth = stops(label)
-            stop_total += nn.functional.binary_cross_entropy_with_logits(
-                output[:, 2], truth, reduction='sum').item()
-            call = (output[:, 2] > 0).long().cpu().numpy()
-            np.add.at(called, (truth.long().cpu().numpy(), call), 1)
-    n = len(tensors)
-    result = {'loss': total / n, 'mae_linear': error[0] / n, 'mae_angular': error[1] / n,
-              'objective': total / n}
-    if model.stop_head:
-        result.update(stop_loss=stop_total / n,
-                      objective=total / n + stop_weight * stop_total / n,
-                      stop_recall=called[1, 1] / max(called[1].sum(), 1),
-                      stop_false=called[0, 1] / max(called[0].sum(), 1),
-                      stop_share=called[1].sum() / n)
-    return result
+        grid, vector, label, stand = tensors.batch(index)
+        d, s, output, logit = losses(model, grid, vector, label, stand, delta)
+        decision, standing = decision + d.item(), standing + s.item()
+        moving = (stand < 0.5).cpu().numpy()
+        predicted = model.label(output).cpu().numpy()
+        error += np.abs(predicted - label.cpu().numpy())[moving].sum(axis=0)
+        moving_rows += int(moving.sum())
+        np.add.at(called, (stand.long().cpu().numpy(), (logit > 0).long().cpu().numpy()), 1)
+    n, m = len(tensors), max(moving_rows, 1)
+    return {'loss': decision / m, 'stand_loss': standing / n,
+            **{f'mae_{name}': error[k] / m for k, name in enumerate(OUTPUTS)},
+            'stand_recall': called[1, 1] / max(called[1].sum(), 1),
+            'stand_false': called[0, 1] / max(called[0].sum(), 1)}
 
 
 def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
           batch: int = 1024, lr: float = 1e-3, patience: int = 5, delta: float = 1.0,
-          device: str | None = None, seed: int = 0, drop_velocity: bool = False,
-          mask_velocity: float = 0.0, also: Data | None = None, stop_head: bool = False,
-          stop_weight: float = 1.0, choose_on: str = 'objective',
-          detach_stop: bool = False, log=print):
+          device: str | None = None, seed: int = 0, drop_velocity: bool = True,
+          stand_weight: float = 1.0, also: Data | None = None, log=print):
     """(model with the best epoch's weights, history: one dict per epoch). The epoch is
-    chosen on validation_data's `choose_on` ('objective' or 'loss'); `also` is only
-    measured, as `teacher_*`."""
+    chosen on validation_data's decision loss; `also` is only measured, as `teacher_*`."""
     device = device or device_default()
     torch.manual_seed(seed)
-    model = Policy(vector_size(train_data.config), size, drop_velocity, stop_head,
-                   detach_stop)
-    model.set_statistics(train_data.vector, train_data.label)
+    model = Policy(vector_size(train_data.config), size, drop_velocity)
+    model.set_statistics(train_data.vector, train_data.label[~train_data.stand])
     model.to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     training, validation = Tensors(train_data, device), Tensors(validation_data, device)
@@ -143,35 +126,33 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
         total = 0.0
         for i in range(0, len(training), batch):
             index = order[i:i + batch]
-            grid, vector, label = training.batch(index)
-            if mask_velocity > 0:
-                masked = torch.rand(len(index), device=device) < mask_velocity
-                vector = vector.clone()
-                vector[masked, VELOCITY] = model.vector_mean[VELOCITY]
-            loss = loss_function(model, grid, vector, label, delta, stop_weight)
+            grid, vector, label, stand = training.batch(index)
+            decision, standing, _, _ = losses(model, grid, vector, label, stand, delta)
+            loss = (decision + stand_weight * standing) / len(index)
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
             total += loss.item() * len(index)
         row = {'epoch': epoch, 'train_loss': total / len(training),
-               **{f'validation_{k}': v for k, v in evaluate(
-                   model, validation, delta, stop_weight=stop_weight).items()},
+               **{f'validation_{k}': v
+                  for k, v in evaluate(model, validation, delta).items()},
                'seconds': time.perf_counter() - start}
         if other is not None:
-            row.update({f'teacher_{k}': v for k, v in evaluate(
-                model, other, delta, stop_weight=stop_weight).items()})
+            row.update({f'teacher_{k}': v
+                        for k, v in evaluate(model, other, delta).items()})
         history.append(row)
         log(f'epoch {epoch}: train {row["train_loss"]:.4f}, validation '
-            f'{row["validation_loss"]:.4f} (|v| {row["validation_mae_linear"]:.3f} m/s, '
-            f'|w| {row["validation_mae_angular"]:.4f} rad/s)'
-            + (f', stop {row["validation_stop_loss"]:.4f} (recall '
-               f'{row["validation_stop_recall"]:.2f}, false '
-               f'{row["validation_stop_false"]:.3f})' if stop_head else '')
+            f'{row["validation_loss"]:.4f} (ahead {row["validation_mae_ahead"]:.2f} m, '
+            f'offset {row["validation_mae_offset"]:.2f} m, speed '
+            f'{row["validation_mae_speed"]:.3f} m/s), stand '
+            f'{row["validation_stand_loss"]:.4f} (recall '
+            f'{row["validation_stand_recall"]:.2f}, false '
+            f'{row["validation_stand_false"]:.3f})'
             + (f', teacher {row["teacher_loss"]:.4f}' if other is not None else '')
             + f', {row["seconds"]:.1f} s')
-        if row[f'validation_{choose_on}'] < best_loss:
+        if row['validation_loss'] < best_loss:
             best, best_loss, waited = copy.deepcopy(model.state_dict()), \
-                row[f'validation_{choose_on}'], 0
+                row['validation_loss'], 0
         else:
             waited += 1
             if waited >= patience:
@@ -192,42 +173,34 @@ def main(argv=None):
     parser.add_argument('--delta', type=float, default=1.0, help='Huber delta')
     parser.add_argument('--device', default=None, help='mps or cpu; mps if available')
     parser.add_argument('--seed', type=int, default=0)
-    parser.add_argument('--drop-velocity', action='store_true',
-                        help="leave the robot's own velocity out of the input")
-    parser.add_argument('--mask-velocity', type=float, default=0.0, metavar='P',
-                        help="set the robot's velocity to its mean in a fraction P of "
-                             'the training examples')
-    parser.add_argument('--stop-head', action='store_true',
-                        help='learn the teacher stopping as a class, besides the command')
-    parser.add_argument('--stop-weight', type=float, default=1.0,
-                        help="the stop head's cross-entropy weight in the loss")
-    parser.add_argument('--choose-on', choices=('objective', 'loss'), default='objective',
-                        help='the validation number the epoch is chosen on')
-    parser.add_argument('--detach-stop', action='store_true',
-                        help="keep the stop head's gradient out of the rest of the network")
+    parser.add_argument('--keep-velocity', action='store_true',
+                        help="give the network the robot's own velocity (ADR 0023: not)")
+    parser.add_argument('--stand-weight', type=float, default=1.0,
+                        help="the stand class's cross-entropy weight in the loss")
     args = parser.parse_args(argv)
 
     config = FeatureConfig()
     start = time.perf_counter()
-    train_data, teacher_data = split(load(args.dirs, config))
+    data = load(args.dirs, config)
+    train_data, teacher_data = split(data)
     train_data, selection = held_out(train_data)
     if len(selection):
         validation_data, also = selection, teacher_data
     elif len(teacher_data):
         validation_data, also = teacher_data, None
     else:
-        parser.error('no held-out DAgger seeds and no validation episodes (seeds 9000 to '
-                     '9004) in the directories')
-    chosen_on = 'DAgger held out' if also is not None else 'seeds 9000 to 9004'
+        parser.error('no held-out DAgger seeds and no validation episodes (seeds 9000 and '
+                     'up) in the directories')
+    chosen_on = 'DAgger held out' if also is not None else 'validation seeds'
     print(f'{len(train_data)} training examples; the epoch chosen on '
           f'{len(validation_data)} ({chosen_on}); loaded in '
-          f'{time.perf_counter() - start:.0f} s')
+          f'{time.perf_counter() - start:.0f} s; label lag |p99| '
+          f'{1000 * np.percentile(np.abs(train_data.label_lag), 99):.0f} ms')
     size = SIZES[args.size]
     model, history = train(train_data, validation_data, size, args.epochs, args.batch,
                            args.lr, args.patience, args.delta, args.device, args.seed,
-                           args.drop_velocity, args.mask_velocity, also, args.stop_head,
-                           args.stop_weight, args.choose_on, args.detach_stop)
-    best = min(history, key=lambda r: r[f'validation_{args.choose_on}'])
+                           not args.keep_velocity, args.stand_weight, also)
+    best = min(history, key=lambda r: r['validation_loss'])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     save(args.out.with_suffix('.pt'), model.cpu(), size, config,
          best_epoch=best['epoch'])
@@ -237,14 +210,17 @@ def main(argv=None):
                'epoch_chosen_on': 'held_out' if also is not None else 'validation_seeds',
                'train_episodes': len(set(train_data.episode.tolist())),
                'validation_episodes': len(set(validation_data.episode.tolist())),
+               'stand_share': float(train_data.stand.mean()),
+               'excluded': {k: int(v) for k, v in data.excluded.items()},
                'dirs': [str(d) for d in args.dirs],
                'arguments': {k: v for k, v in vars(args).items()
                              if k not in ('dirs', 'out')},
                'best': best, 'history': history}
     args.out.with_suffix('.json').write_text(json.dumps(summary, indent=1))
-    print(f'best epoch {best["epoch"]}: validation loss {best["validation_loss"]:.4f}'
-          + (f', stop {best["validation_stop_loss"]:.4f}' if args.stop_head else '') + '; '
-          f'{parameter_count(model):,} parameters; saved {args.out.with_suffix(".pt")}')
+    print(f'best epoch {best["epoch"]}: validation loss {best["validation_loss"]:.4f}, '
+          f'stand recall {best["validation_stand_recall"]:.2f}, false '
+          f'{best["validation_stand_false"]:.3f}; {parameter_count(model):,} parameters; '
+          f'saved {args.out.with_suffix(".pt")}')
 
 
 if __name__ == '__main__':
