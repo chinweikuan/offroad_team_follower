@@ -17,6 +17,7 @@
   <exec_depend>offroad_worlds</exec_depend>
   <exec_depend>offroad_team</exec_depend>
   <exec_depend>offroad_terrain</exec_depend>
+  <exec_depend>offroad_learning</exec_depend>
   <exec_depend>offroad_perception</exec_depend>
   <exec_depend>offroad_observation</exec_depend>
   <exec_depend>offroad_safety</exec_depend>

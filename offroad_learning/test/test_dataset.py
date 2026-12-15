@@ -5,8 +5,8 @@ import json
 import numpy as np
 import pytest
 
-from offroad_learning.dataset import (LIMITS, WARMUP, FeatureConfig, load, scale, split,
-                                      to_command)
+from offroad_learning.dataset import (LIMITS, WARMUP, FeatureConfig, held_out, load,
+                                      scale, split, to_command)
 from offroad_learning.features import observation_length
 
 N = 120
@@ -118,6 +118,16 @@ def test_split_by_seed(tmp_path):
     assert set(train.seed) == {0, 1} and set(validation.seed) == {9000, 9004}
     assert len(train) + len(validation) == 8 * (N - 70)
     assert set(validation.scenario) == {'S1', 'S2'}
+
+
+def test_held_out_takes_each_dagger_rounds_last_seed(tmp_path):
+    for seed in (0, 16, 1000, 1016, 2015, 2016, 9000):
+        write_episode(tmp_path, name=f'S1_{seed}', seed=seed)
+    train, validation = split(load([tmp_path]))
+    train, selection = held_out(train)
+    assert set(selection.seed) == {1016, 2016}
+    assert set(train.seed) == {0, 16, 1000, 2015}
+    assert not len(held_out(validation)[1])
 
 
 def test_another_config_changes_the_rows_and_the_size(tmp_path):

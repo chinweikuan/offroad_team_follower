@@ -35,6 +35,9 @@ VERSION = 2
 SIZE = 16                       # terrain grid cells per side
 SELF, LEADER, MEMBER = 4, 2, 5
 MEMBERS = 3
+# The input vector starts with the robot's own state; these are its velocities, linear and
+# angular, the numbers a network can copy instead of driving (model.py, ADR 0022).
+VELOCITY = slice(0, 2)
 
 
 def frame_size(members: int = MEMBERS) -> int:
