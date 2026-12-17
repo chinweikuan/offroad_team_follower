@@ -40,6 +40,7 @@ from nav_msgs.msg import Path as PathMsg
 from offroad_follower.leader_mode import Mode
 from offroad_follower.plan import Plan
 from offroad_follower.route import route, stands
+from offroad_lockstep.participant import Participant, lockstep
 from offroad_msgs.msg import EpisodeStatus, Observation
 from offroad_msgs.msg import Plan as PlanDecision
 from offroad_observation import vector
@@ -111,6 +112,16 @@ class StudentNode(Node):
         self.create_subscription(EpisodeStatus, '/episode/status', self.on_status, latched)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.create_subscription(Observation, '/observation', self.on_observation, 10)
+        # Lockstep (ADR 0024): the decision on the coordinator's 'decide' tick, from the
+        # step's observation and odometry; without it, on each observation on arrival.
+        self.lockstep = Participant(self) if lockstep(self) else None
+        self.latest = None
+        if self.lockstep:
+            self.lockstep.needs_odometry()  # its step's, before a stage
+            self.lockstep.on('decide', self.on_decide)
+            self.lockstep.output(self.plan_publisher, self.limit_publisher,
+                                 self.decision_publisher)
+            self.lockstep.start()
         self.get_logger().info(described)
 
     def on_status(self, msg: EpisodeStatus):
@@ -123,6 +134,8 @@ class StudentNode(Node):
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
         self.pose, self.height = (p.x, p.y, yaw), p.z
+        if self.lockstep:
+            self.lockstep.saw_odometry(msg.header.stamp)
 
     def on_teacher(self, msg: PlanDecision):
         self.teacher = msg
@@ -150,6 +163,17 @@ class StudentNode(Node):
         return tuple(float(v) for v in decision)
 
     def on_observation(self, msg: Observation):
+        if self.lockstep:
+            self.latest = msg
+        else:
+            self.act(msg)
+
+    def on_decide(self):
+        if self.latest is not None:
+            self.act(self.latest)
+            self.latest = None
+
+    def act(self, msg: Observation):
         if self.oracle_route:                  # EXPERIMENT
             limit = SpeedLimit()
             limit.header.stamp = self.get_clock().now().to_msg()

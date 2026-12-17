@@ -21,7 +21,9 @@ interface check).
 
 lockstep:=true (ADR 0024) starts Gazebo paused and the lockstep coordinator
 (offroad_lockstep), which steps it 0.05 s at a time and ticks the nodes, each of which
-works on the ticks instead of its timer; the rule program and baseline methods only.
+works on the ticks instead of its timer; the rule program's methods and the student.
+The student with oracle:=true is not repeatable in lockstep: it reads the shadow
+teacher's decision of the same stage, which may come before or after its own.
 
 teacher_shadow:=true runs the teacher in shadow mode beside any method (ADR 0018): its
 rule program and RPP controller in the teacher namespace, on true inputs and the terrain
@@ -164,13 +166,13 @@ def launch_setup(context):
 
 def lockstep_participants(method: str, shadow: bool) -> dict:
     """The coordinator's participants and needs_step (offroad_lockstep) for a method."""
-    if not method.startswith(('rules_', 'teacher_', 'baseline_')):
+    if not method.startswith(('rules_', 'teacher_', 'baseline_', 'student')):
         raise ValueError(f'lockstep: method {method} is not supported')
     entries = ['perception=/terrain_map_node', 'people=/team', 'move_people=/team',
                'detect=/people_detector', 'obs_costmap=/observation_costmap/observation_costmap_tick',
                'observe=/observation_builder', 'filter=/safety_filter',
                'record=/episode_recorder', 'monitor=/episode_monitor',
-               'decide=/follower',
+               'decide=/student' if method == 'student' else 'decide=/follower',
                'control=/sim_time_controller']
     needs_step = ['/sim_time_controller', '/observation_costmap/observation_costmap_tick']
     if method.startswith('teacher_') or shadow:

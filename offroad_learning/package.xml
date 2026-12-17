@@ -14,6 +14,7 @@
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>offroad_lockstep</exec_depend>
   <exec_depend>offroad_msgs</exec_depend>
   <exec_depend>offroad_observation</exec_depend>
   <exec_depend>offroad_follower</exec_depend>
