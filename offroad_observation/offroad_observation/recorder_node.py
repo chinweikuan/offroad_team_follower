@@ -101,7 +101,8 @@ NO_FILTER = 255  # filter_cause before the first /safety/filter
 PLAN_COLUMNS = ('time', 'target_x', 'target_y', 'speed', 'stand', 'target_s', 'offset',
                 'robot_s', 'robot_d')
 NO_PLAN = (math.nan,) * len(PLAN_COLUMNS)
-ROUTE_POINTS = 64   # the route's first 16 m, ROUTE_SPACING apart
+ROUTE_POINTS = 96   # the route's first 24 m, ROUTE_SPACING apart: the teacher's longest
+#                   in lockstep was 22 m (16 m held 98.6 % of rows, 2026-12-17)
 ROUTE_SPACING = 0.25  # m
 NO_ROUTE = (np.full((ROUTE_POINTS, 2), np.nan, dtype=np.float32), math.nan, math.nan)
 PATH_POINTS = 64  # the leader's path from 10 m behind the robot (KEEP_BEHIND) to its far
