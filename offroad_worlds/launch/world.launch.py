@@ -24,7 +24,7 @@ from offroad_worlds.dem import DEFAULT
 from offroad_worlds.generate import make_terrain
 from offroad_worlds.spawn_pose import aligned_pose
 from offroad_worlds.terrain import TerrainSpec
-from offroad_worlds.world import write_world
+from offroad_worlds.world import write_world_once
 
 
 def launch_setup(context):
@@ -35,8 +35,11 @@ def launch_setup(context):
     terrain = make_terrain(name, float(arg('cell')), int(arg('seed')))
     tile_size = float(arg('tile_size')) or None
     label = f'synthetic_seed{arg("seed")}' if name == 'synthetic' else name
-    out_dir = Path('/tmp') / f'offroad_world_{label}_cell{terrain.cell}'
-    files = write_world(terrain, out_dir, tile_size, float(arg('real_time_factor')))
+    real_time_factor = float(arg('real_time_factor'))
+    # Named by all it depends on, written once (ADR 0024): episodes run in parallel.
+    out_dir = Path('/tmp') / (f'offroad_world_{label}_cell{terrain.cell}_tile{tile_size}'
+                              f'_rtf{real_time_factor:g}')
+    sdf = write_world_once(terrain, out_dir, tile_size, real_time_factor)
     x, y, yaw = float(arg('x')), float(arg('y')), float(arg('yaw'))
     z, roll, pitch = aligned_pose(terrain, x, y, yaw)
     pose = {'x': x, 'y': y, 'z': z, 'roll': roll, 'pitch': pitch, 'yaw': yaw}
@@ -50,7 +53,7 @@ def launch_setup(context):
             'GZ_SIM_SYSTEM_PLUGIN_PATH',
             str(Path(get_package_prefix('offroad_description')) / 'lib')),
         ExecuteProcess(
-            cmd=['gz', 'sim', '-s', '-r', '--headless-rendering', str(files.sdf)],
+            cmd=['gz', 'sim', '-s', '-r', '--headless-rendering', str(sdf)],
             output='screen'),
         TimerAction(period=5.0, actions=[IncludeLaunchDescription(
             PathJoinSubstitution(
