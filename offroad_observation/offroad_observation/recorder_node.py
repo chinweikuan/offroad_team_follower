@@ -25,11 +25,23 @@ Each observation on /observation adds one row with what was latest at that momen
                     NaN without the teacher and before its first
     speed_limit     m/s, the latest /speed_limit (nav2_msgs/SpeedLimit) of the rule
                     program (ADR 0018), NaN for methods without one and before the first
+    terrain_map_time
+                    the stamp of the latest /terrain/grid_map, the map the observation's
+                    terrain comes from: the row's time less it is how old that map's
+                    point cloud was (ADR 0024). NaN before the first
     robot_pose      true (x, y, z, roll, pitch, yaw) from /odom, for the metrics
     robot_twist     true (linear, angular) velocity
     people_ids, people_xyz, people_state
                     true positions and what each person is doing, from
                     /team/ground_truth; NaN and 0 before the first
+
+and, for every /terrain/grid_map received (ADR 0024):
+
+    terrain_map_stamps, terrain_map_received
+                    its stamp (its point cloud's) and the simulated time it arrived; the
+                    difference is the terrain map's latency, which grows with the
+                    simulation's speed, as the point cloud's rendering and the map's
+                    processing take real time
 
 and, once per episode, the latest of:
 
@@ -48,14 +60,17 @@ episode.
 import math
 import os
 import signal
+import struct
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Twist
+from grid_map_msgs.msg import GridMap
 from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import Odometry
+from offroad_lockstep.participant import Participant, lockstep
 from offroad_msgs.msg import (
     EpisodeStatus, Observation, PersonArray, SafetyFilter, TeamEvent,
 )
@@ -70,6 +85,14 @@ NAN2 = (math.nan, math.nan)
 NO_FILTER = 255  # filter_cause before the first /safety/filter
 PATH_POINTS = 64  # the leader's path from 10 m behind the robot (KEEP_BEHIND) to its far
 #                   end, about 1 m apart: up to the leader 54 m ahead
+
+
+def stamp_of(raw: bytes) -> float:
+    """The header stamp of a serialized message whose first field is its header: after
+    CDR's 4-byte encapsulation, whose second byte is odd for little-endian, int32 sec
+    and uint32 nanosec."""
+    sec, nanosec = struct.unpack_from('<iI' if raw[1] & 1 else '>iI', raw, 4)
+    return sec + nanosec * 1e-9
 
 
 def padded_path(msg: Observation) -> np.ndarray:
@@ -109,6 +132,20 @@ class RecorderNode(Node):
         self.create_subscription(SpeedLimit, '/speed_limit', self.on_speed_limit, 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.create_subscription(PersonArray, '/team/ground_truth', self.on_people, 10)
+        # Only the stamp is read, from the serialized message: the map is large.
+        self.terrain_map_time = math.nan
+        self.terrain_map_stamps, self.terrain_map_received = [], []
+        self.create_subscription(GridMap, '/terrain/grid_map', self.on_terrain_map, 10,
+                                 raw=True)
+        # Lockstep (ADR 0024): the row is written on the coordinator's tick, after the
+        # step's command, from the step's observation; without it, as each arrives.
+        self.lockstep = Participant(self) if lockstep(self) else None
+        if self.lockstep:
+            self.lockstep.needs_odometry()  # its step's, before a stage
+        self.latest = None
+        if self.lockstep:
+            self.lockstep.on('record', self.on_record)
+            self.lockstep.start()
 
     def on_cmd(self, msg: Twist):
         self.cmd = (msg.linear.x, msg.angular.z)
@@ -125,6 +162,8 @@ class RecorderNode(Node):
 
     def on_odom(self, msg: Odometry):
         self.odom = msg
+        if self.lockstep:
+            self.lockstep.saw_odometry(msg.header.stamp)
 
     def on_status(self, msg: EpisodeStatus):
         self.status = msg
@@ -138,7 +177,24 @@ class RecorderNode(Node):
         if self.people_ids is None:
             self.people_ids = sorted(self.people)
 
+    def on_terrain_map(self, raw: bytes):
+        stamp = stamp_of(raw)
+        self.terrain_map_time = stamp
+        self.terrain_map_stamps.append(stamp)
+        self.terrain_map_received.append(self.get_clock().now().nanoseconds * 1e-9)
+
     def on_observation(self, msg: Observation):
+        if self.lockstep:
+            self.latest = msg
+            return
+        self.add_row(msg)
+
+    def on_record(self):
+        if self.latest is not None:
+            self.add_row(self.latest)
+            self.latest = None
+
+    def add_row(self, msg: Observation):
         if self.odom is None:
             pose, twist = (math.nan,) * 6, NAN2
         else:
@@ -171,6 +227,7 @@ class RecorderNode(Node):
             'filter_cause': self.filter_cause,
             'teacher_cmd': self.teacher_cmd,
             'speed_limit': self.speed_limit,
+            'terrain_map_time': self.terrain_map_time,
             'robot_pose': pose,
             'robot_twist': twist,
             'people_xyz': people,
@@ -194,6 +251,9 @@ class RecorderNode(Node):
         arrays['filter_cause'] = arrays['filter_cause'].astype(np.uint8)
         arrays['people_state'] = arrays['people_state'].astype(np.uint8).reshape(
             len(self.rows), n_people)
+        arrays['terrain_map_stamps'] = np.asarray(self.terrain_map_stamps, dtype=np.float64)
+        arrays['terrain_map_received'] = np.asarray(self.terrain_map_received,
+                                                    dtype=np.float64)
         arrays['vector_version'] = np.asarray(vector.VERSION)
         status = self.status
         started = status is not None and status.status != EpisodeStatus.STATUS_WAITING

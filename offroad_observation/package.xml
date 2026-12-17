@@ -13,6 +13,7 @@
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>nav2_msgs</exec_depend>
   <exec_depend>grid_map_msgs</exec_depend>
+  <exec_depend>offroad_lockstep</exec_depend>
   <exec_depend>offroad_msgs</exec_depend>
   <exec_depend>offroad_costmap</exec_depend>
   <exec_depend>offroad_follower</exec_depend>

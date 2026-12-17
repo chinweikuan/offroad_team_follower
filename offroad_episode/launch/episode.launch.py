@@ -16,6 +16,10 @@ teacher_mppi; phase 2.e), on the baseline's (baseline_rpp, baseline_mppi; phase 
 Policy 1, the network in the checkpoint `model` (student; ADR 0022, phase 3); it sends 0
 m/s for a linear command slower than `stop_below` (0 turns that off).
 
+lockstep:=true (ADR 0024) starts Gazebo paused and the lockstep coordinator
+(offroad_lockstep), which steps it 0.05 s at a time and ticks the nodes, each of which
+works on the ticks instead of its timer; the rule program and baseline methods only.
+
 teacher_shadow:=true runs the teacher in shadow mode beside any method (ADR 0018): its
 rule program and RPP controller in the teacher namespace, on true inputs and the terrain
 map from the DEM, with its command on /teacher/cmd_vel, recorded but not sent. DAgger's
@@ -23,7 +27,9 @@ labels come from it (phase 3).
 """
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import (
+    DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, SetEnvironmentVariable,
+)
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
@@ -98,13 +104,31 @@ def launch_setup(context):
     if shadow:
         teacher += rule_program('truth', 'rpp', TEACHER_MAP, namespace='teacher',
                                 cmd_vel_topic='/teacher/cmd_vel')
+    lockstep = arg('lockstep').lower() == 'true'
+    # The perception's delay in lockstep (ADR 0024): the terrain map and the detections
+    # come this late; the detector works every 0.1 s, so a multiple of it.
+    delay = float(arg('perception_delay'))
+    delay_steps = round(delay / 0.1)
+    if lockstep and abs(delay_steps * 0.1 - delay) > 1e-9:
+        raise ValueError(f'perception_delay {delay}: a multiple of 0.1 s')
+    coordinator = []
+    if lockstep:
+        coordinator = [Node(
+            package='offroad_lockstep', executable='coordinator', output='screen',
+            parameters=[{'use_sim_time': True, 'world': 'terrain',
+                         **lockstep_participants(method, shadow)}])]
     return [
+        # Every node below reads it (offroad_lockstep.participant); a launch-wide
+        # SetParameter replaced other nodes' parameters, the team's seed among them.
+        *([SetEnvironmentVariable('OFFROAD_LOCKSTEP', 'true')] if lockstep else []),
         include('offroad_worlds', 'world.launch.py', {
             'terrain': terrain, 'real_time_factor': arg('real_time_factor'),
+            'lockstep': arg('lockstep'),
             'x': f'{start.x:.4f}', 'y': f'{start.y:.4f}', 'yaw': f'{start.yaw:.5f}'}),
-        include('offroad_terrain', 'terrain_map.launch.py', {}),
-        include('offroad_perception', 'people_detector.launch.py', {'terrain': terrain}),
-        include('offroad_observation', 'observation.launch.py', {}),
+        include('offroad_terrain', 'terrain_map.launch.py', {'lockstep_delay': delay}),
+        include('offroad_perception', 'people_detector.launch.py', {
+            'terrain': terrain, 'delay_steps': delay_steps if lockstep else 0}),
+        include('offroad_observation', 'observation.launch.py', {'lockstep': arg('lockstep')}),
         include('offroad_team', 'team.launch.py', {
             'scenario': scenario, 'seed': seed, 'wait_for_start': 'true'}),
         include('offroad_safety', 'safety_filter.launch.py', {}),
@@ -118,7 +142,27 @@ def launch_setup(context):
                           'require_command': method.startswith(
                               ('rules_', 'teacher_', 'baseline_', 'student')),
                           'require_teacher_command': shadow}]),
+        *coordinator,
     ]
+
+
+def lockstep_participants(method: str, shadow: bool) -> dict:
+    """The coordinator's participants and needs_step (offroad_lockstep) for a method."""
+    if not method.startswith(('rules_', 'teacher_', 'baseline_')):
+        raise ValueError(f'lockstep: method {method} is not supported')
+    entries = ['perception=/terrain_map_node', 'people=/team', 'move_people=/team',
+               'detect=/people_detector', 'obs_costmap=/observation_costmap/observation_costmap_tick',
+               'observe=/observation_builder', 'filter=/safety_filter',
+               'record=/episode_recorder', 'monitor=/episode_monitor',
+               'decide=/follower',
+               'control=/sim_time_controller']
+    needs_step = ['/sim_time_controller', '/observation_costmap/observation_costmap_tick']
+    if method.startswith('teacher_') or shadow:
+        entries.append('teacher_map=/teacher_terrain_map_node')
+    if shadow:
+        entries += ['decide=/teacher/follower', 'control=/teacher/sim_time_controller']
+        needs_step.append('/teacher/sim_time_controller')
+    return {'participants': entries, 'needs_step': needs_step}
 
 
 def generate_launch_description():
@@ -141,5 +185,9 @@ def generate_launch_description():
                               description='true runs the teacher in shadow mode'),
         DeclareLaunchArgument('real_time_factor', default_value='0',
                               description='0 runs as fast as it can'),
+        DeclareLaunchArgument('lockstep', default_value='false',
+                              description='step Gazebo with the lockstep coordinator (ADR 0024)'),
+        DeclareLaunchArgument('perception_delay', default_value='0.1',
+                              description="lockstep: the perception's delay, s"),
         OpaqueFunction(function=launch_setup),
     ])

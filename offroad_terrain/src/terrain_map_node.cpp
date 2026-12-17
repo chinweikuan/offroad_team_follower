@@ -1,5 +1,14 @@
 // ROS wrapper around TerrainMapper: point clouds in, grid map out.
+//
+// In lockstep (ADR 0024) the map is the perception's, which comes a fixed delay late
+// (lockstep_delay, s): each cloud is mapped as it arrives, in a thread of its own while
+// the simulation goes on, and the map is published on the coordinator's 'perception'
+// tick at its cloud's time plus the delay, still stamped with the cloud's time.
+#include <chrono>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -8,6 +17,7 @@
 
 #include "grid_map_msgs/msg/grid_map.hpp"
 #include "grid_map_ros/GridMapRosConverter.hpp"
+#include "offroad_lockstep/participant.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
 #include "sensor_msgs/point_cloud2_iterator.hpp"
@@ -69,9 +79,29 @@ public:
     map_pub_ = create_publisher<grid_map_msgs::msg::GridMap>(output_topic, 10);
     cloud_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(cloud_topic, 10);
     obstacle_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(obstacle_topic, 10);
+    // Reliable (ADR 0024): best effort lost about 60 % of the clouds (19,200 points each)
+    // when the simulation ran faster than real time, and the map then lagged the people
+    // walking ahead by up to 1.7 s.
+    const bool lockstep = offroad_lockstep::enabled(*this);
+    delay_ = rclcpp::Duration::from_seconds(declare_parameter<double>("lockstep_delay", 0.1));
+    rclcpp::SubscriptionOptions options;
+    if (lockstep) {
+      // Mapping goes on beside the ticks (main runs a multithreaded executor).
+      options.callback_group = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+    }
     cloud_sub_ = create_subscription<sensor_msgs::msg::PointCloud2>(
-      input_topic, rclcpp::SensorDataQoS(),
-      [this](sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {onCloud(*msg);});
+      input_topic, rclcpp::SensorDataQoS().reliable(),
+      [this](sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {onCloud(*msg);}, options);
+    if (lockstep) {
+      // Clouds taken before the coordinator's first step are left out: Gazebo, paused,
+      // sends one at its start, which arrived or not depending on when this node's
+      // subscription was connected, and the episodes went apart from there (2026-12-17).
+      start_ = now().nanoseconds();
+      participant_ = std::make_unique<offroad_lockstep::Participant<TerrainMapNode>>(*this);
+      participant_->on("perception", [this]() {release();});
+      participant_->output(map_pub_);
+      participant_->start();
+    }
     RCLCPP_INFO(
       get_logger(), "%s -> %s in %s, %.2f m cells, %.1f x %.1f m", input_topic.c_str(),
       output_topic.c_str(), map_frame_.c_str(), p.resolution, p.length_x, p.length_y);
@@ -93,6 +123,47 @@ private:
   }
 
   void onCloud(const sensor_msgs::msg::PointCloud2 & cloud)
+  {
+    if (participant_ && rclcpp::Time(cloud.header.stamp).nanoseconds() <= start_) {
+      return;  // taken before the first step
+    }
+    mapCloud(cloud);
+    std::lock_guard<std::mutex> lock(mutex_);
+    const int64_t stamp = rclcpp::Time(cloud.header.stamp).nanoseconds();
+    if (first_cloud_ < 0) {
+      first_cloud_ = stamp;
+    }
+    last_cloud_ = std::max(last_cloud_, stamp);
+  }
+
+  // Lockstep: publishes the map of the cloud taken `delay_` ago, once it is made; none
+  // when there was no such cloud (before the first, or one that could not be used).
+  void release()
+  {
+    const int64_t target = (now() - delay_).nanoseconds();
+    const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (true) {
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto made = maps_.find(target);
+        if (made != maps_.end()) {
+          map_pub_->publish(std::move(made->second));
+          maps_.erase(maps_.begin(), std::next(made));
+          return;
+        }
+        if ((first_cloud_ >= 0 && target < first_cloud_) || last_cloud_ >= target) {
+          return;  // no cloud at that time, or it could not be used
+        }
+      }
+      if (std::chrono::steady_clock::now() > give_up) {
+        RCLCPP_WARN(get_logger(), "no cloud at %.3f s to map", target * 1e-9);
+        return;
+      }
+      std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+  }
+
+  void mapCloud(const sensor_msgs::msg::PointCloud2 & cloud)
   {
     if (cloud.width * cloud.height == 0U) {
       return;
@@ -124,11 +195,21 @@ private:
     const grid_map::GridMap & map = mapper_->map();
     auto msg = grid_map::GridMapRosConverter::toMessage(map);
     msg->header.stamp = stamp;
-    map_pub_->publish(std::move(msg));
+    if (participant_) {
+      std::lock_guard<std::mutex> lock(mutex_);
+      maps_[rclcpp::Time(stamp).nanoseconds()] = std::move(msg);
+    } else {
+      map_pub_->publish(std::move(msg));
+    }
 
-    // Observed cells as points, for viewers without grid map support.
-    cloud_pub_->publish(layerAsCloud(map, "elevation", stamp));
-    obstacle_pub_->publish(layerAsCloud(map, "obstacle", stamp));
+    // Observed cells as points, for viewers without grid map support; only built when
+    // someone listens, as every scan's time adds to the map's delay (ADR 0024).
+    if (cloud_pub_->get_subscription_count() > 0) {
+      cloud_pub_->publish(layerAsCloud(map, "elevation", stamp));
+    }
+    if (obstacle_pub_->get_subscription_count() > 0) {
+      obstacle_pub_->publish(layerAsCloud(map, "obstacle", stamp));
+    }
   }
 
   // The cells where a layer has a value, as points (x, y, value).
@@ -169,6 +250,13 @@ private:
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_sub_;
+  std::unique_ptr<offroad_lockstep::Participant<TerrainMapNode>> participant_;
+  rclcpp::Duration delay_{0, 0};
+  std::mutex mutex_;
+  std::map<int64_t, grid_map_msgs::msg::GridMap::UniquePtr> maps_;  // by cloud stamp, ns
+  int64_t start_{0};       // ns, this node's start in lockstep
+  int64_t first_cloud_{-1};
+  int64_t last_cloud_{-1};
   rclcpp::Publisher<grid_map_msgs::msg::GridMap>::SharedPtr map_pub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_pub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr obstacle_pub_;
@@ -179,7 +267,12 @@ private:
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<offroad_terrain::TerrainMapNode>());
+  // Two threads: in lockstep the clouds are mapped beside the ticks; otherwise every
+  // callback is in one group, one at a time, as with a single thread.
+  rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 2);
+  auto node = std::make_shared<offroad_terrain::TerrainMapNode>();
+  executor.add_node(node);
+  executor.spin();
   rclcpp::shutdown();
   return 0;
 }

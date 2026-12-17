@@ -283,3 +283,11 @@ Paired is not identical: the episodes of a pair differ by up to 0.4 s in length,
 end at 240 s or at the end of the route falls on a different row. In S4 seed 100009 the
 teacher's episode, 0.3 s longer, has a stop of the leader that the baseline's does not.
 Whether a stop is evaluated also depends on the robot, through its deadline.
+
+## Implementation note (2026-12-17): lockstep
+
+ADR 0024 replaces running Gazebo as fast as it goes. The delays of the note of
+2026-12-08 were not "close to a real robot's": they grew with the speed, which
+differed between methods, and left ghosts of people in the terrain map. Episodes now
+run in lockstep, with the perception 0.1 s late for every method; the episode starts
+as before, once every node is ready, now after the coordinator's first step.

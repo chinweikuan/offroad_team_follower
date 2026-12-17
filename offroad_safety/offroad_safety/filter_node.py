@@ -20,6 +20,7 @@ import rclpy
 from geometry_msgs.msg import Twist
 from nav2_msgs.msg import Costmap
 from nav_msgs.msg import Odometry
+from offroad_lockstep.participant import Participant, lockstep
 from offroad_msgs.msg import PersonDetection, PersonDetectionArray, SafetyFilter
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -70,12 +71,36 @@ class FilterNode(Node):
             PersonDetectionArray, '/team/detections', self.on_detections, 10)
         self.cmd_publisher = self.create_publisher(Twist, '/cmd_vel', 10)
         self.status_publisher = self.create_publisher(SafetyFilter, '/safety/filter', 10)
-        self.create_timer(period, self.on_timer)
+        # Lockstep (ADR 0024): the command waits for the coordinator's 'filter' tick, so
+        # that the filter works at the step's time (its own clock may not have reached it
+        # when the command arrives); the controller sends one every step, so there is no
+        # watchdog.
+        self.lockstep = Participant(self) if lockstep(self) else None
+        if self.lockstep:
+            self.lockstep.needs_odometry()  # its step's, before a stage
+        self.command = None
+        if self.lockstep:
+            self.lockstep.on('filter', self.on_filter_tick)
+            self.lockstep.output(self.cmd_publisher, self.status_publisher)
+            self.lockstep.start()
+        else:
+            self.create_timer(period, self.on_timer)
 
     def now(self) -> float:
         return self.get_clock().now().nanoseconds * 1e-9
 
     def on_command(self, msg: Twist):
+        if self.lockstep:
+            self.command = msg
+        else:
+            self.filter_command(msg)
+
+    def on_filter_tick(self):
+        if self.command is not None:
+            self.filter_command(self.command)
+            self.command = None
+
+    def filter_command(self, msg: Twist):
         self.received = self.now()
         v, w = msg.linear.x, msg.angular.z
         status = self.status()
@@ -113,6 +138,8 @@ class FilterNode(Node):
     def on_odom(self, msg: Odometry):
         p = msg.pose.pose
         self.pose = (p.position.x, p.position.y, yaw_of(p.orientation))
+        if self.lockstep:
+            self.lockstep.saw_odometry(msg.header.stamp)
 
     def on_costmap(self, msg: Costmap):
         if msg.header.frame_id != self.world_frame:

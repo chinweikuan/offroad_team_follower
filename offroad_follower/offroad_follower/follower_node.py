@@ -31,6 +31,7 @@ from geometry_msgs.msg import PoseStamped
 from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path as PathMsg
+from offroad_lockstep.participant import Participant, every, lockstep
 from offroad_msgs.msg import EpisodeStatus, PersonArray, PersonDetectionArray
 from offroad_team.team import LEADER_ID, WARMUP, State
 from offroad_team.trail import Trail
@@ -81,8 +82,18 @@ class FollowerNode(Node):
         self.plan_publisher = self.create_publisher(PathMsg, 'plan', 1)
         self.limit_publisher = self.create_publisher(SpeedLimit, 'speed_limit', 1)
         self.reasons_publisher = self.create_publisher(String, 'reasons', 10)
-        self.create_timer(PERIOD, self.on_timer)
         self._last_reasons = None
+        # Lockstep (ADR 0024): the coordinator's ticks instead of the timer.
+        self.lockstep = Participant(self) if lockstep(self) else None
+        if self.lockstep:
+            self.lockstep.needs_odometry()  # its step's, before a stage
+            # and the robot's transform of the step, so that detections up to it place
+            # (the detector's frame)
+            self.lockstep.needs_transform(self.tf_buffer, 'odom', 'base_footprint')
+        every(self, PERIOD, self.on_timer, 'decide', self.lockstep)
+        if self.lockstep:
+            self.lockstep.output(self.plan_publisher, self.limit_publisher)
+            self.lockstep.start()
 
     def on_status(self, msg: EpisodeStatus):
         if msg.status == EpisodeStatus.STATUS_RUNNING:
@@ -93,6 +104,8 @@ class FollowerNode(Node):
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
         self.pose = (p.x, p.y, yaw)
         self.height = p.z
+        if self.lockstep:
+            self.lockstep.saw_odometry(msg.header.stamp)
 
     def on_people(self, msg: PersonArray):
         self.people = msg.people

@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from offroad_lockstep.coordinator_node import main
+
+main()

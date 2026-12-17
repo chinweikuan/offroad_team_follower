@@ -14,6 +14,7 @@
 
 #include "grid_map_msgs/msg/grid_map.hpp"
 #include "grid_map_ros/GridMapRosConverter.hpp"
+#include "offroad_lockstep/participant.hpp"
 #include "offroad_msgs/msg/person_array.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "tf2/exceptions.h"
@@ -64,11 +65,32 @@ public:
     tf_buffer_ = std::make_shared<tf2_ros::Buffer>(get_clock());
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
     map_pub_ = create_publisher<grid_map_msgs::msg::GridMap>(output_topic, 10);
+    const bool lockstep = offroad_lockstep::enabled(*this);
+    rclcpp::SubscriptionOptions inputs;
+    if (lockstep) {
+      // The people are taken in the tick (inputs_): an executor takes ready messages in
+      // no set order, and a tick taken first would use the step before's (2026-12-17).
+      inputs_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive, false);
+      inputs.callback_group = inputs_group_;
+      inputs_.add_callback_group(inputs_group_, get_node_base_interface());
+    }
     people_sub_ = create_subscription<offroad_msgs::msg::PersonArray>(
       people_topic, 10,
-      [this](offroad_msgs::msg::PersonArray::ConstSharedPtr msg) {onPeople(*msg);});
-    timer_ = rclcpp::create_timer(
-      this, get_clock(), rclcpp::Duration::from_seconds(period), [this]() {onTimer();});
+      [this](offroad_msgs::msg::PersonArray::ConstSharedPtr msg) {onPeople(*msg);}, inputs);
+    // Lockstep (ADR 0024): the coordinator's 'teacher_map' ticks instead of the timer.
+    if (lockstep) {
+      participant_ =
+        std::make_unique<offroad_lockstep::Participant<TeacherTerrainMapNode>>(*this);
+      participant_->on("teacher_map", [this]() {
+          inputs_.spin_some();
+          onTimer();
+        });
+      participant_->output(map_pub_);
+      participant_->start();
+    } else {
+      timer_ = rclcpp::create_timer(
+        this, get_clock(), rclcpp::Duration::from_seconds(period), [this]() {onTimer();});
+    }
     RCLCPP_INFO(
       get_logger(), "DEM %ld x %ld, %s -> %s in %s, %.2f m cells, %.1f x %.1f m",
       dem_rows, dem_cols, people_topic.c_str(), output_topic.c_str(), map_frame_.c_str(),
@@ -96,8 +118,19 @@ private:
   void onTimer()
   {
     geometry_msgs::msg::TransformStamped robot;
+    // Lockstep: the robot at this step, not at the latest transform to arrive, which
+    // was now and then the step before's (offroad_lockstep::odomTime).
+    tf2::TimePoint when = tf2::TimePointZero;
+    if (participant_) {
+      const rclcpp::Time step = offroad_lockstep::odomTime(now());
+      offroad_lockstep::waitFor(
+        [&]() {
+          return tf_buffer_->canTransform(map_frame_, robot_frame_, tf2_ros::fromRclcpp(step));
+        }, get_logger(), "robot transform of the step");
+      when = tf2_ros::fromRclcpp(step);
+    }
     try {
-      robot = tf_buffer_->lookupTransform(map_frame_, robot_frame_, tf2::TimePointZero);
+      robot = tf_buffer_->lookupTransform(map_frame_, robot_frame_, when);
     } catch (const tf2::TransformException & ex) {
       RCLCPP_WARN_THROTTLE(
         get_logger(), *get_clock(), 5000, "TF %s <- %s: %s", map_frame_.c_str(),
@@ -126,6 +159,9 @@ private:
   rclcpp::Subscription<offroad_msgs::msg::PersonArray>::SharedPtr people_sub_;
   rclcpp::Publisher<grid_map_msgs::msg::GridMap>::SharedPtr map_pub_;
   rclcpp::TimerBase::SharedPtr timer_;
+  std::unique_ptr<offroad_lockstep::Participant<TeacherTerrainMapNode>> participant_;
+  rclcpp::CallbackGroup::SharedPtr inputs_group_;
+  rclcpp::executors::SingleThreadedExecutor inputs_;
 };
 
 }  // namespace offroad_terrain

@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 import rclpy
 from geometry_msgs.msg import Twist
+from grid_map_msgs.msg import GridMap
 from launch import LaunchDescription
 from launch_ros.actions import Node
 from nav2_msgs.msg import SpeedLimit
@@ -20,11 +21,13 @@ from offroad_msgs.msg import (
     TeamEvent,
 )
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.time import Time
 
 from offroad_observation import vector
 
 OUTPUT = Path(tempfile.mkdtemp(prefix='offroad_recorder_test_'))
 ROWS = 20
+MAP_STAMPS = []  # the terrain maps' stamps, as published
 
 
 @pytest.mark.launch_test
@@ -65,6 +68,7 @@ class TestRecorder(unittest.TestCase):
             limit_pub = node.create_publisher(SpeedLimit, '/speed_limit', 10)
             odom_pub = node.create_publisher(Odometry, '/odom', 10)
             people_pub = node.create_publisher(PersonArray, '/team/ground_truth', 10)
+            map_pub = node.create_publisher(GridMap, '/terrain/grid_map', 10)
             latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
             status_pub = node.create_publisher(EpisodeStatus, '/episode/status', latched)
             event_pub = node.create_publisher(TeamEvent, '/team/event', latched)
@@ -96,6 +100,13 @@ class TestRecorder(unittest.TestCase):
                 # The teacher in shadow mode would have turned.
                 teacher = Twist()
                 teacher.linear.x, teacher.angular.z = 0.4, 0.3
+                if k >= 2:  # a terrain map from a point cloud 0.3 s old
+                    terrain = GridMap()
+                    terrain.header.stamp = Time(
+                        nanoseconds=node.get_clock().now().nanoseconds - 300_000_000).to_msg()
+                    map_pub.publish(terrain)
+                    MAP_STAMPS.append(terrain.header.stamp.sec
+                                      + terrain.header.stamp.nanosec * 1e-9)
                 for publisher, msg in ((people_pub, people), (odom_pub, odom),
                                        (cmd_pub, cmd), (filter_pub, filtered),
                                        (teacher_pub, teacher),
@@ -147,6 +158,13 @@ class TestSavedEpisode(unittest.TestCase):
         self.assertTrue(math.isclose(data['people_xyz'][last, 1, 0], 3.0))
         np.testing.assert_array_equal(data['people_state'][last],
                                       [Person.STATE_STOPPED, Person.STATE_RESTING])
+        # The terrain maps: each one's stamp and arrival, 0.3 s apart (ADR 0024); each
+        # row has the latest one's stamp, NaN before the first.
+        np.testing.assert_allclose(data['terrain_map_stamps'], MAP_STAMPS)
+        latency = data['terrain_map_received'] - data['terrain_map_stamps']
+        self.assertTrue(((latency > 0.29) & (latency < 1.0)).all(), latency)
+        self.assertTrue(np.isnan(data['terrain_map_time'][:2]).all())
+        self.assertAlmostEqual(float(data['terrain_map_time'][last]), MAP_STAMPS[-1])
         # The episode and its event.
         self.assertEqual(float(data['episode_start']), 101.0)
         self.assertEqual(int(data['end']), EpisodeStatus.END_STUCK)

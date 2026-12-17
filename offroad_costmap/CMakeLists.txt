@@ -17,6 +17,8 @@ find_package(grid_map_core REQUIRED)
 find_package(grid_map_msgs REQUIRED)
 find_package(grid_map_ros REQUIRED)
 find_package(nav2_costmap_2d REQUIRED)
+find_package(nav2_msgs REQUIRED)
+find_package(offroad_lockstep REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rclcpp REQUIRED)
 
@@ -34,8 +36,15 @@ ament_target_dependencies(terrain_costmap_layer
   grid_map_core grid_map_msgs grid_map_ros nav2_costmap_2d pluginlib rclcpp)
 pluginlib_export_plugin_description_file(nav2_costmap_2d costmap_plugins.xml)
 
+# The observation's costmap in lockstep (ADR 0024), ticked by the coordinator.
+add_executable(observation_costmap_node src/observation_costmap_node.cpp)
+target_include_directories(observation_costmap_node PRIVATE include)
+ament_target_dependencies(observation_costmap_node
+  nav2_costmap_2d nav2_msgs offroad_lockstep rclcpp)
+
 install(TARGETS terrain_cost terrain_costmap_layer
   LIBRARY DESTINATION lib ARCHIVE DESTINATION lib RUNTIME DESTINATION bin)
+install(TARGETS observation_costmap_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include)
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
@@ -48,4 +57,6 @@ if(BUILD_TESTING)
   add_launch_test(test/test_costmap_layer.launch.py TIMEOUT 120)
 endif()
 
+ament_export_include_directories(include)
+ament_export_dependencies(nav2_costmap_2d)
 ament_package()

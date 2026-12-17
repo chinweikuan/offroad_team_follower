@@ -42,3 +42,10 @@
   ros_type_name: sensor_msgs/msg/PointCloud2
   gz_type_name: gz.msgs.PointCloudPacked
   direction: GZ_TO_ROS
+
+# Lockstep (ADR 0024): how many commands the drive has received.
+- ros_topic_name: /lockstep/drive_ack
+  gz_topic_name: /lockstep/drive_ack
+  ros_type_name: std_msgs/msg/Int32
+  gz_type_name: gz.msgs.Int32
+  direction: GZ_TO_ROS

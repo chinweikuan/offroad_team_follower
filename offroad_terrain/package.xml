@@ -13,6 +13,7 @@
   <depend>grid_map_core</depend>
   <depend>grid_map_msgs</depend>
   <depend>grid_map_ros</depend>
+  <depend>offroad_lockstep</depend>
   <depend>offroad_msgs</depend>
   <depend>rclcpp</depend>
   <depend>sensor_msgs</depend>
