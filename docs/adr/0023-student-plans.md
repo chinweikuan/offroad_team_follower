@@ -180,3 +180,23 @@ requirements' acceptance; then it is frozen for phase 4.
   remove it: one trail, about 600 episodes, training loss far below held-out. Mirroring
   the input, regularization and more terrain come next, judged as above.
 - Phase 4 is unchanged. S8, unseen terrain, matters more than before.
+
+## Note (2026-12-17): the output is being revised to route points
+
+The interface check in Consequences (the oracle, seeds 9000 to 9004 of S1 to S6, run on
+2026-12-15, before lockstep, ADR 0024) went against the three numbers of option A. The
+shadow teacher's decision, converted to the breadcrumb path and executed there, turned
+4.3 to 5.7 times a minute, as much as the baseline (4.6) or more. The teacher's own
+route handed to the same execution could not be told from the teacher (0.22 reversals a
+minute, 1.19 s blocking), but for terrain interventions (0.23 a run, the map from point
+clouds against the DEM). The teacher's lead is in the shape of its route, which three
+numbers on the breadcrumbs do not carry.
+
+The output is to become the route itself, provisionally 16 points evenly along it and
+its length, with the speed limit and the stand class (`route_shape.py` on branch
+`phase3/design2-wip`, the `route_points` experiment). Until this record is revised, the
+code on main is option A: three numbers. The recorder keeps the routes handed to the
+controller (`route`, `teacher_route`), since this note their first 24 m: the teacher's
+longest in lockstep was 22 m, and the 16 m kept before held 98.6 % of its rows. So the
+data of stage 4 serves either. The numbers above are from the asynchronous simulation
+and are checked again in lockstep.
