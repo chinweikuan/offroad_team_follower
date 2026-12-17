@@ -15,6 +15,11 @@ ros2 run offroad_episode run_episodes --scenarios S6 --seeds 100001 --out /tmp/b
 `--launch-args` passes `name:=value` arguments on to `episode.launch.py`, and the
 episode's json records them.
 
+`lockstep:=true` runs the episode in lockstep (ADR 0024, `offroad_lockstep`), with the
+perception `perception_delay` s late (0.1, a multiple of 0.1): the delays no longer
+depend on the computer, and episodes can run side by side, each runner in its own ROS
+domain.
+
 | Part | Use |
 |---|---|
 | `launch/episode.launch.py` | The world with the robot at the scenario's start, the terrain map, the detector, the observation, the team, the safety filter (offroad_safety), the method, the recorder and the monitor |
