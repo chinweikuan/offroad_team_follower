@@ -69,8 +69,11 @@ public:
     map_pub_ = create_publisher<grid_map_msgs::msg::GridMap>(output_topic, 10);
     cloud_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(cloud_topic, 10);
     obstacle_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(obstacle_topic, 10);
+    // Reliable (ADR 0024): best effort lost about 60 % of the clouds (19,200 points each)
+    // when the simulation ran faster than real time, and the map then lagged the people
+    // walking ahead by up to 1.7 s.
     cloud_sub_ = create_subscription<sensor_msgs::msg::PointCloud2>(
-      input_topic, rclcpp::SensorDataQoS(),
+      input_topic, rclcpp::SensorDataQoS().reliable(),
       [this](sensor_msgs::msg::PointCloud2::ConstSharedPtr msg) {onCloud(*msg);});
     RCLCPP_INFO(
       get_logger(), "%s -> %s in %s, %.2f m cells, %.1f x %.1f m", input_topic.c_str(),
@@ -126,9 +129,14 @@ private:
     msg->header.stamp = stamp;
     map_pub_->publish(std::move(msg));
 
-    // Observed cells as points, for viewers without grid map support.
-    cloud_pub_->publish(layerAsCloud(map, "elevation", stamp));
-    obstacle_pub_->publish(layerAsCloud(map, "obstacle", stamp));
+    // Observed cells as points, for viewers without grid map support; only built when
+    // someone listens, as every scan's time adds to the map's delay (ADR 0024).
+    if (cloud_pub_->get_subscription_count() > 0) {
+      cloud_pub_->publish(layerAsCloud(map, "elevation", stamp));
+    }
+    if (obstacle_pub_->get_subscription_count() > 0) {
+      obstacle_pub_->publish(layerAsCloud(map, "obstacle", stamp));
+    }
   }
 
   // The cells where a layer has a value, as points (x, y, value).

@@ -6,28 +6,54 @@
 
 #include <Eigen/LU>
 
-#include "grid_map_core/iterators/GridMapIterator.hpp"
-
 namespace offroad_terrain
 {
 
 namespace
 {
 
+// The map's cells in geometric order (default start index): cell (r, c) lies at
+// +i * resolution in x and +j * resolution in y from cell (r + i, c + j). Reading the
+// matrix by index replaces a lookup of the layer by name and of the cell by position for
+// every neighbor, which took most of the terrain map's time per scan (ADR 0024).
+class Elevation
+{
+public:
+  explicit Elevation(const grid_map::Matrix & m)
+  : m_(m) {}
+
+  bool inside(Eigen::Index r, Eigen::Index c) const
+  {
+    return r >= 0 && r < m_.rows() && c >= 0 && c < m_.cols();
+  }
+
+  // The elevation i cells along x and j along y from cell (r, c): false outside the map
+  // or where none was observed.
+  bool at(Eigen::Index r, Eigen::Index c, int i, int j, float & z) const
+  {
+    if (!inside(r - i, c - j)) {
+      return false;
+    }
+    z = m_(r - i, c - j);
+    return !std::isnan(z);
+  }
+
+private:
+  const grid_map::Matrix & m_;
+};
+
 // Nearest observed elevation within neighbor_cells along (dx, dy); returns the
 // distance in cells, or 0 if none.
 int nearestAlong(
-  const grid_map::GridMap & map, const SlopeStepParams & params,
-  const grid_map::Position & from, int dx, int dy, float & z_out)
+  const Elevation & elevation, const SlopeStepParams & params, Eigen::Index r,
+  Eigen::Index c, int dx, int dy, float & z_out)
 {
   for (int k = 1; k <= params.neighbor_cells; ++k) {
-    const grid_map::Position p(
-      from.x() + dx * k * map.getResolution(), from.y() + dy * k * map.getResolution());
-    if (!map.isInside(p)) {
+    if (!elevation.inside(r - dx * k, c - dy * k)) {
       return 0;
     }
-    const float z = map.atPosition("elevation", p);
-    if (!std::isnan(z)) {
+    float z = 0.0f;
+    if (elevation.at(r, c, dx * k, dy * k, z)) {
       z_out = z;
       return k;
     }
@@ -36,21 +62,21 @@ int nearestAlong(
 }
 
 double gradientAlong(
-  const grid_map::GridMap & map, const SlopeStepParams & params,
-  const grid_map::Position & position, float z0, int dx, int dy)
+  const Elevation & elevation, const SlopeStepParams & params, double res, Eigen::Index r,
+  Eigen::Index c, float z0, int dx, int dy)
 {
   float z_pos = 0.0f;
   float z_neg = 0.0f;
-  const int k_pos = nearestAlong(map, params, position, dx, dy, z_pos);
-  const int k_neg = nearestAlong(map, params, position, -dx, -dy, z_neg);
+  const int k_pos = nearestAlong(elevation, params, r, c, dx, dy, z_pos);
+  const int k_neg = nearestAlong(elevation, params, r, c, -dx, -dy, z_neg);
   if (k_pos && k_neg) {
-    return (z_pos - z_neg) / ((k_pos + k_neg) * map.getResolution());
+    return (z_pos - z_neg) / ((k_pos + k_neg) * res);
   }
   if (k_pos) {
-    return (z_pos - z0) / (k_pos * map.getResolution());
+    return (z_pos - z0) / (k_pos * res);
   }
   if (k_neg) {
-    return (z0 - z_neg) / (k_neg * map.getResolution());
+    return (z0 - z_neg) / (k_neg * res);
   }
   return 0.0;
 }
@@ -70,93 +96,89 @@ constexpr size_t kMinDifferences = 3;  // adjacent differences per axis for the 
 
 void computeSlopeAndStep(grid_map::GridMap & map, const SlopeStepParams & params)
 {
-  map["slope"].setConstant(0.0f);
-  map["step"].setConstant(0.0f);
+  map.convertToDefaultStartIndex();
+  grid_map::Matrix & slope_layer = map["slope"];
+  grid_map::Matrix & step_layer = map["step"];
+  slope_layer.setConstant(0.0f);
+  step_layer.setConstant(0.0f);
+  const Elevation elevation(map["elevation"]);
+  const grid_map::Matrix & heights = map["elevation"];
   const int n = params.step_cells;
   const int w = params.slope_window_cells;
   const double res = map.getResolution();
   std::vector<double> rise_x;
   std::vector<double> rise_y;
-  for (grid_map::GridMapIterator it(map); !it.isPastEnd(); ++it) {
-    const grid_map::Index index(*it);
-    if (!map.isValid(index, "elevation")) {
-      continue;
-    }
-    const float z0 = map.at("elevation", index);
-    grid_map::Position position;
-    map.getPosition(index, position);
-    const auto height = [&](int i, int j, float & z) {
-        const grid_map::Position p(position.x() + i * res, position.y() + j * res);
-        if (!map.isInside(p)) {
-          return false;
-        }
-        z = map.atPosition("elevation", p);
-        return !std::isnan(z);
-      };
+  for (Eigen::Index c = 0; c < heights.cols(); ++c) {
+    for (Eigen::Index r = 0; r < heights.rows(); ++r) {
+      const float z0 = heights(r, c);
+      if (!std::isfinite(z0)) {
+        continue;
+      }
+      const auto height = [&](int i, int j, float & z) {return elevation.at(r, c, i, j, z);};
 
-    // The local rise per cell along x and y, taken off height differences for the step.
-    double gx = 0.0;
-    double gy = 0.0;
-    bool fitted = false;
-    if (w > 0) {
-      Eigen::Matrix3d normal = Eigen::Matrix3d::Zero();
-      Eigen::Vector3d rhs = Eigen::Vector3d::Zero();
-      int count = 0;
-      rise_x.clear();
-      rise_y.clear();
-      for (int i = -w; i <= w; ++i) {
-        for (int j = -w; j <= w; ++j) {
+      // The local rise per cell along x and y, taken off height differences for the step.
+      double gx = 0.0;
+      double gy = 0.0;
+      bool fitted = false;
+      if (w > 0) {
+        Eigen::Matrix3d normal = Eigen::Matrix3d::Zero();
+        Eigen::Vector3d rhs = Eigen::Vector3d::Zero();
+        int count = 0;
+        rise_x.clear();
+        rise_y.clear();
+        for (int i = -w; i <= w; ++i) {
+          for (int j = -w; j <= w; ++j) {
+            float z = 0.0f;
+            if (!height(i, j, z)) {
+              continue;
+            }
+            const Eigen::Vector3d row(1.0, i * res, j * res);
+            normal += row * row.transpose();
+            rhs += row * (z - z0);
+            ++count;
+            float next = 0.0f;
+            if (i < w && height(i + 1, j, next)) {
+              rise_x.push_back(next - z);
+            }
+            if (j < w && height(i, j + 1, next)) {
+              rise_y.push_back(next - z);
+            }
+          }
+        }
+        if (count >= kMinPlaneCells) {
+          const Eigen::FullPivLU<Eigen::Matrix3d> lu(normal);
+          if (lu.rank() == 3) {
+            const Eigen::Vector3d plane = lu.solve(rhs);
+            slope_layer(r, c) = static_cast<float>(std::atan(std::hypot(plane(1), plane(2))));
+            fitted = true;
+          }
+        }
+        if (rise_x.size() >= kMinDifferences && rise_y.size() >= kMinDifferences) {
+          gx = median(rise_x);
+          gy = median(rise_y);
+        }
+      }
+      if (!fitted) {
+        const double dz_dx = gradientAlong(elevation, params, res, r, c, z0, 1, 0);
+        const double dz_dy = gradientAlong(elevation, params, res, r, c, z0, 0, 1);
+        slope_layer(r, c) = static_cast<float>(std::atan(std::hypot(dz_dx, dz_dy)));
+      }
+
+      // Largest height difference to any observed cell within n cells, less the local
+      // rise: a ledge taller than the wheel radius is impassable whatever its average
+      // slope. Kept to adjacent cells, so that ordinary slopes do not add up to a step.
+      float step = 0.0f;
+      for (int i = -n; i <= n; ++i) {
+        for (int j = -n; j <= n; ++j) {
           float z = 0.0f;
-          if (!height(i, j, z)) {
+          if ((i == 0 && j == 0) || !height(i, j, z)) {
             continue;
           }
-          const Eigen::Vector3d row(1.0, i * res, j * res);
-          normal += row * row.transpose();
-          rhs += row * (z - z0);
-          ++count;
-          float next = 0.0f;
-          if (i < w && height(i + 1, j, next)) {
-            rise_x.push_back(next - z);
-          }
-          if (j < w && height(i, j + 1, next)) {
-            rise_y.push_back(next - z);
-          }
+          step = std::max(step, static_cast<float>(std::abs(z - z0 - gx * i - gy * j)));
         }
       }
-      if (count >= kMinPlaneCells) {
-        const Eigen::FullPivLU<Eigen::Matrix3d> lu(normal);
-        if (lu.rank() == 3) {
-          const Eigen::Vector3d plane = lu.solve(rhs);
-          map.at("slope", index) =
-            static_cast<float>(std::atan(std::hypot(plane(1), plane(2))));
-          fitted = true;
-        }
-      }
-      if (rise_x.size() >= kMinDifferences && rise_y.size() >= kMinDifferences) {
-        gx = median(rise_x);
-        gy = median(rise_y);
-      }
+      step_layer(r, c) = step;
     }
-    if (!fitted) {
-      const double dz_dx = gradientAlong(map, params, position, z0, 1, 0);
-      const double dz_dy = gradientAlong(map, params, position, z0, 0, 1);
-      map.at("slope", index) = static_cast<float>(std::atan(std::hypot(dz_dx, dz_dy)));
-    }
-
-    // Largest height difference to any observed cell within n cells, less the local rise:
-    // a ledge taller than the wheel radius is impassable whatever its average slope. Kept
-    // to adjacent cells, so that ordinary slopes do not add up to a step.
-    float step = 0.0f;
-    for (int i = -n; i <= n; ++i) {
-      for (int j = -n; j <= n; ++j) {
-        float z = 0.0f;
-        if ((i == 0 && j == 0) || !height(i, j, z)) {
-          continue;
-        }
-        step = std::max(step, static_cast<float>(std::abs(z - z0 - gx * i - gy * j)));
-      }
-    }
-    map.at("step", index) = step;
   }
 }
 
