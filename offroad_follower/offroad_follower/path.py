@@ -54,6 +54,15 @@ class Breadcrumbs:
         self.xy = np.vstack(pieces)
         self.s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(self.xy, axis=0).T))])
 
+    @classmethod
+    def from_points(cls, xy) -> 'Breadcrumbs':
+        """The path through breadcrumbs as they are, such as the observation's (n, 2),
+        n >= 2: not resampled, so its points and lengths are exactly theirs."""
+        path = cls.__new__(cls)
+        path.xy = np.asarray(xy, dtype=float)
+        path.s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(path.xy, axis=0).T))])
+        return path
+
     @property
     def start(self) -> float:
         return float(self.s[0])

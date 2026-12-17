@@ -29,6 +29,20 @@ Each observation on /observation adds one row with what was latest at that momen
                     the stamp of the latest /terrain/grid_map, the map the observation's
                     terrain comes from: the row's time less it is how old that map's
                     point cloud was (ADR 0024). NaN before the first
+    plan, teacher_plan
+                    the latest decision of the rule program that drives (/decision)
+                    and of the teacher in shadow mode (/teacher/decision), each a row
+                    of PLAN_COLUMNS (offroad_msgs/Plan; saved as plan_columns): its
+                    time, its target in odom, its speed limit, 1 if it stands still,
+                    and the same on its own path. NaN without one and before the
+                    first. The student's labels (ADR 0023)
+    route, route_length, route_time; teacher_route, teacher_route_length,
+    teacher_route_time
+                    the latest route the driving program handed its controller
+                    (/plan) and the shadow teacher's (/teacher/plan): its points in
+                    odom, ROUTE_SPACING m apart along it from the robot, ROUTE_POINTS
+                    at most, NaN after its end; its length in m, 0 for no route
+                    (standing still); its stamp. NaN before the first
     robot_pose      true (x, y, z, roll, pitch, yaw) from /odom, for the metrics
     robot_twist     true (linear, angular) velocity
     people_ids, people_xyz, people_state
@@ -70,9 +84,10 @@ from geometry_msgs.msg import Twist
 from grid_map_msgs.msg import GridMap
 from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import Odometry
+from nav_msgs.msg import Path as PathMsg
 from offroad_lockstep.participant import Participant, lockstep
 from offroad_msgs.msg import (
-    EpisodeStatus, Observation, PersonArray, SafetyFilter, TeamEvent,
+    EpisodeStatus, Observation, PersonArray, Plan, SafetyFilter, TeamEvent,
 )
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -83,6 +98,12 @@ from offroad_observation.builder_node import euler
 
 NAN2 = (math.nan, math.nan)
 NO_FILTER = 255  # filter_cause before the first /safety/filter
+PLAN_COLUMNS = ('time', 'target_x', 'target_y', 'speed', 'stand', 'target_s', 'offset',
+                'robot_s', 'robot_d')
+NO_PLAN = (math.nan,) * len(PLAN_COLUMNS)
+ROUTE_POINTS = 64   # the route's first 16 m, ROUTE_SPACING apart
+ROUTE_SPACING = 0.25  # m
+NO_ROUTE = (np.full((ROUTE_POINTS, 2), np.nan, dtype=np.float32), math.nan, math.nan)
 PATH_POINTS = 64  # the leader's path from 10 m behind the robot (KEEP_BEHIND) to its far
 #                   end, about 1 m apart: up to the leader 54 m ahead
 
@@ -93,6 +114,29 @@ def stamp_of(raw: bytes) -> float:
     and uint32 nanosec."""
     sec, nanosec = struct.unpack_from('<iI' if raw[1] & 1 else '>iI', raw, 4)
     return sec + nanosec * 1e-9
+
+
+def plan_row(msg: Plan) -> tuple:
+    """A decision as a row of PLAN_COLUMNS."""
+    return (msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9, msg.target_x,
+            msg.target_y, msg.speed, float(msg.stand), msg.target_s, msg.offset, msg.robot_s,
+            msg.robot_d)
+
+
+def resampled_route(msg: PathMsg) -> tuple:
+    """(points (ROUTE_POINTS, 2) every ROUTE_SPACING m along the route from its start,
+    NaN after its end; its length in m; its stamp)."""
+    stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+    out = np.full((ROUTE_POINTS, 2), np.nan, dtype=np.float32)
+    xy = np.array([(p.pose.position.x, p.pose.position.y) for p in msg.poses])
+    if len(xy) < 2:
+        return out, 0.0, stamp
+    s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
+    at = np.arange(ROUTE_POINTS) * ROUTE_SPACING
+    at = at[at <= s[-1]]
+    out[:len(at), 0] = np.interp(at, s, xy[:, 0])
+    out[:len(at), 1] = np.interp(at, s, xy[:, 1])
+    return out, float(s[-1]), stamp
 
 
 def padded_path(msg: Observation) -> np.ndarray:
@@ -115,6 +159,10 @@ class RecorderNode(Node):
         self.filter_cause = NO_FILTER
         self.teacher_cmd = NAN2
         self.speed_limit = math.nan
+        self.plan = NO_PLAN
+        self.teacher_plan = NO_PLAN
+        self.route = NO_ROUTE
+        self.teacher_route = NO_ROUTE
         self.odom = None
         self.people = None  # {id: (x, y, z)}
         self.people_ids = None  # fixed by the first message
@@ -130,6 +178,10 @@ class RecorderNode(Node):
         self.create_subscription(Twist, '/teacher/cmd_vel', self.on_teacher_cmd, 10)
         self.create_subscription(SafetyFilter, '/safety/filter', self.on_filter, 10)
         self.create_subscription(SpeedLimit, '/speed_limit', self.on_speed_limit, 10)
+        self.create_subscription(Plan, '/decision', self.on_plan, 10)
+        self.create_subscription(Plan, '/teacher/decision', self.on_teacher_plan, 10)
+        self.create_subscription(PathMsg, '/plan', self.on_route, 10)
+        self.create_subscription(PathMsg, '/teacher/plan', self.on_teacher_route, 10)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.create_subscription(PersonArray, '/team/ground_truth', self.on_people, 10)
         # Only the stamp is read, from the serialized message: the map is large.
@@ -159,6 +211,18 @@ class RecorderNode(Node):
 
     def on_speed_limit(self, msg: SpeedLimit):
         self.speed_limit = msg.speed_limit
+
+    def on_plan(self, msg: Plan):
+        self.plan = plan_row(msg)
+
+    def on_teacher_plan(self, msg: Plan):
+        self.teacher_plan = plan_row(msg)
+
+    def on_route(self, msg: PathMsg):
+        self.route = resampled_route(msg)
+
+    def on_teacher_route(self, msg: PathMsg):
+        self.teacher_route = resampled_route(msg)
 
     def on_odom(self, msg: Odometry):
         self.odom = msg
@@ -228,6 +292,14 @@ class RecorderNode(Node):
             'teacher_cmd': self.teacher_cmd,
             'speed_limit': self.speed_limit,
             'terrain_map_time': self.terrain_map_time,
+            'plan': self.plan,
+            'teacher_plan': self.teacher_plan,
+            'route': self.route[0],
+            'route_length': self.route[1],
+            'route_time': self.route[2],
+            'teacher_route': self.teacher_route[0],
+            'teacher_route_length': self.teacher_route[1],
+            'teacher_route_time': self.teacher_route[2],
             'robot_pose': pose,
             'robot_twist': twist,
             'people_xyz': people,
@@ -254,6 +326,7 @@ class RecorderNode(Node):
         arrays['terrain_map_stamps'] = np.asarray(self.terrain_map_stamps, dtype=np.float64)
         arrays['terrain_map_received'] = np.asarray(self.terrain_map_received,
                                                     dtype=np.float64)
+        arrays['plan_columns'] = np.asarray(PLAN_COLUMNS)
         arrays['vector_version'] = np.asarray(vector.VERSION)
         status = self.status
         started = status is not None and status.status != EpisodeStatus.STATUS_WAITING

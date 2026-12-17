@@ -26,7 +26,7 @@ program does not know which one it has.
 | `tracks.py` | Velocities from positions over 1 s, as the metrics compute them |
 | `baseline.py` | The baseline's View: the first path, memory of people out of sight, judging rest |
 | `route.py` | The plan as a route of poses for the controller |
-| `follower` (`follower_node.py`) | The ROS node: truth or baseline inputs, publishes the route and the speed limit |
+| `follower` (`follower_node.py`) | The ROS node: truth or baseline inputs, publishes the route, the speed limit and the decision (`offroad_msgs/Plan`, the student's labels, ADR 0023) |
 
 ## The baseline's inputs
 

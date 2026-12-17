@@ -3,7 +3,9 @@
 Every 0.1 s of simulated time from the end of the warm-up, it builds a View, runs the
 rule program, and publishes the route to the target (nav_msgs/Path on `plan`) and the
 speed limit (nav2_msgs/SpeedLimit on `speed_limit`) for the controller node
-(offroad_control), and the plan's reasons (std_msgs/String on `reasons`).
+(offroad_control), the plan's reasons (std_msgs/String on `reasons`), and the decision
+itself (offroad_msgs/Plan on `decision`): its target in odom, its speed limit and
+whether it stands still, recorded as the student's labels (ADR 0023).
 
 The route lies at the robot's own height. Nav2's controllers transform it into the
 robot's frame, which tilts with the slope; a route at height 0 with the robot 5.6 m lower
@@ -33,6 +35,7 @@ from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path as PathMsg
 from offroad_lockstep.participant import Participant, every, lockstep
 from offroad_msgs.msg import EpisodeStatus, PersonArray, PersonDetectionArray
+from offroad_msgs.msg import Plan as PlanDecision
 from offroad_team.team import LEADER_ID, WARMUP, State
 from offroad_team.trail import Trail
 from offroad_worlds.dem import DEFAULT, DemTerrain
@@ -44,7 +47,7 @@ from std_msgs.msg import String
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from offroad_follower.baseline import MEMORY_TIME, BaselineInputs
-from offroad_follower.route import route
+from offroad_follower.route import route, stands, target
 from offroad_follower.rules import RuleProgram
 from offroad_follower.tracks import Tracks
 from offroad_follower.view import PersonView, View
@@ -62,6 +65,9 @@ class FollowerNode(Node):
             raise ValueError(f'inputs {self.inputs}: expected truth or baseline')
         self.baseline = BaselineInputs(
             float(self.declare_parameter('memory_time', MEMORY_TIME).value))
+        # EXPERIMENT (phase 3, 2026-12-15): the route on the path smoothed by a moving
+        # average of this half-width in m; 0 for none.
+        self.smooth_route = float(self.declare_parameter('smooth_route', 0.0).value)
         self.detections = {}  # id -> (x, y) in odom
         self.pending_detections = collections.deque(maxlen=5)
         self.tf_buffer = Buffer()
@@ -82,6 +88,7 @@ class FollowerNode(Node):
         self.plan_publisher = self.create_publisher(PathMsg, 'plan', 1)
         self.limit_publisher = self.create_publisher(SpeedLimit, 'speed_limit', 1)
         self.reasons_publisher = self.create_publisher(String, 'reasons', 10)
+        self.decision_publisher = self.create_publisher(PlanDecision, 'decision', 10)
         self._last_reasons = None
         # Lockstep (ADR 0024): the coordinator's ticks instead of the timer.
         self.lockstep = Participant(self) if lockstep(self) else None
@@ -92,7 +99,8 @@ class FollowerNode(Node):
             self.lockstep.needs_transform(self.tf_buffer, 'odom', 'base_footprint')
         every(self, PERIOD, self.on_timer, 'decide', self.lockstep)
         if self.lockstep:
-            self.lockstep.output(self.plan_publisher, self.limit_publisher)
+            self.lockstep.output(self.plan_publisher, self.limit_publisher,
+                                 self.decision_publisher)
             self.lockstep.start()
 
     def on_status(self, msg: EpisodeStatus):
@@ -145,7 +153,19 @@ class FollowerNode(Node):
             return
         plan = self.program.step(view)
         robot_s, robot_d = view.path.project(self.pose[0], self.pose[1])
-        self.publish(route(view.path, plan, robot_s, robot_d), plan.speed)
+        if self.smooth_route > 0 and len(view.path.xy) >= 3:   # EXPERIMENT
+            from offroad_follower.path import Breadcrumbs
+            from offroad_follower.plan import replace
+            from offroad_team.trail import _smooth
+            smooth = Breadcrumbs.from_points(_smooth(view.path.xy, self.smooth_route))
+            tx, ty = view.path.point(plan.target_s, plan.offset)
+            target_s, offset = smooth.project(tx, ty)
+            rs, rd = smooth.project(self.pose[0], self.pose[1])
+            moved = replace(plan, target_s=rs + (plan.target_s - robot_s), offset=offset)
+            self.publish(route(smooth, moved, rs, rd), plan.speed)
+        else:
+            self.publish(route(view.path, plan, robot_s, robot_d), plan.speed)
+        self.publish_decision(view.path, plan, robot_s, robot_d)
         reasons = '; '.join(plan.reasons)
         if reasons != self._last_reasons:
             self.reasons_publisher.publish(String(data=f'{now:.1f} {reasons}'))
@@ -189,6 +209,16 @@ class FollowerNode(Node):
         # The limit first: a route never arrives with the limit of the step before.
         self.limit_publisher.publish(limit)
         self.plan_publisher.publish(path)
+
+    def publish_decision(self, path, plan, robot_s: float, robot_d: float):
+        msg = PlanDecision()
+        msg.header.stamp, msg.header.frame_id = self.get_clock().now().to_msg(), 'odom'
+        msg.target_x, msg.target_y = (float(v) for v in target(path, plan))
+        msg.stand = bool(stands(plan, robot_s))
+        msg.speed = 0.0 if msg.stand else float(plan.speed)
+        msg.target_s, msg.offset = float(plan.target_s), float(plan.offset)
+        msg.robot_s, msg.robot_d = float(robot_s), float(robot_d)
+        self.decision_publisher.publish(msg)
 
 
 def main():

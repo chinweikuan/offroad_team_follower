@@ -1,6 +1,6 @@
 # 0008. Velocity commands through a shared safety filter
 
-Status: Accepted
+Status: Partly superseded by 0023 (Policy 1's output)
 Date: 2026-12-05
 
 ## Context

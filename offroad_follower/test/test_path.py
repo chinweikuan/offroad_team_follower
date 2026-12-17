@@ -83,3 +83,10 @@ def test_a_leader_drifting_sideways_while_walking_extends_it():
     s = [path.add(x, y) for x, y in walk_to][-1]
     assert path.end > 16.5
     assert s == pytest.approx(path.end, abs=0.6)
+
+
+def test_from_points_keeps_them_as_they_are():
+    xy = np.array([[0.0, 0.0], [1.0, 0.0], [2.5, 0.0], [2.5, 1.0]])
+    path = Breadcrumbs.from_points(xy)
+    assert path.xy == pytest.approx(xy) and path.s == pytest.approx([0.0, 1.0, 2.5, 3.5])
+    assert path.project(2.0, 0.3) == pytest.approx(Breadcrumbs(*xy).project(2.0, 0.3))

@@ -28,7 +28,7 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0005 | [Start the robot flat on the ground](0005-spawn-flat-on-the-ground.md) | Accepted |
 | 0006 | [True pose as the state estimate](0006-state-estimate.md) | Accepted |
 | 0007 | [Traversability thresholds for the costmap](0007-traversability-thresholds.md) | Partly superseded by 0015 and 0016 |
-| 0008 | [Velocity commands through a shared safety filter](0008-action-space.md) | Accepted |
+| 0008 | [Velocity commands through a shared safety filter](0008-action-space.md) | Policy 1's output superseded by 0023 |
 | 0009 | [People perception: a geometric detector with a noise model](0009-people-perception.md) | Accepted |
 | 0010 | [Terrain in the observation: a coarse costmap around the robot](0010-terrain-observation.md) | Accepted |
 | 0011 | [Teacher and baseline: one rule program with different inputs](0011-teacher-and-baseline.md) | Accepted |
@@ -42,5 +42,6 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0019 | [Slope and step against the local slope](0019-local-slope.md) | Accepted |
 | 0020 | [Four-wheel steering for the simulation stand-in](0020-swerve-stand-in.md) | Accepted |
 | 0021 | [Relative thresholds: margins for non-inferiority](0021-relative-thresholds.md) | Accepted |
-| 0022 | [Imitation learning: behavior cloning, then DAgger with the teacher in shadow](0022-imitation-learning.md) | Accepted |
+| 0022 | [Imitation learning: behavior cloning, then DAgger with the teacher in shadow](0022-imitation-learning.md) | Superseded by 0023 |
+| 0023 | [The student plans: imitation at the rule program's output](0023-student-plans.md) | Accepted |
 | 0024 | [Lockstep simulation: a fixed perception delay instead of a fast clock](0024-lockstep-simulation.md) | Accepted |

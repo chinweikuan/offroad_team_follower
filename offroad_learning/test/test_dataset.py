@@ -1,33 +1,54 @@
 """Recorded episodes as training arrays: labels, the rows kept, refusals and the split."""
 
+import math
+
 import json
 
 import numpy as np
 import pytest
 
-from offroad_learning.dataset import (LIMITS, WARMUP, FeatureConfig, held_out, load,
-                                      scale, split, to_command)
+from offroad_learning.dataset import (MAX_LABEL_LAG, WARMUP, FeatureConfig, held_out,
+                                      load, nearest_decision, split)
 from offroad_learning.features import observation_length
 
 N = 120
 
 
+def decision(time, target=(5.0, 0.5), speed=0.6, stand=False):
+    """N recorded decisions (offroad_observation's plan columns), stamped `time`."""
+    out = np.full((N, 9), np.nan)
+    out[:, 0] = time
+    out[:, 1:3] = target
+    out[:, 3] = 0.0 if stand else speed
+    out[:, 4] = float(stand)
+    return out
+
+
 def write_episode(directory, name='S1_0', scenario='S1', seed=0, method='teacher_rpp',
-                  start=2.0, cmd_raw=(0.5, 0.2), teacher_cmd=(np.nan, np.nan),
-                  time=None, path_length=10, version=2, saved=True):
+                  start=2.0, plan=True, teacher_plan=None, time=None, path_length=10,
+                  version=2, saved=True, pose=(0.0, 0.0, 0.0)):
     """A recording of N rows, 0.1 s apart unless `time` is given; the episode starts at
-    `start`, so its warm-up ends in row (start + 5) * 10."""
+    `start`, so its warm-up ends in row (start + 5) * 10. The path runs along the
+    robot's x axis from 3 m behind it. plan: True for decisions stamped with their rows,
+    or an array; teacher_plan likewise, None for none."""
     directory.mkdir(parents=True, exist_ok=True)
     rows = np.arange(N)
+    time = rows / 10.0 if time is None else time
+    none = np.full((N, 9), np.nan)
+    plan = decision(time) if plan is True else none if plan is None else plan
+    teacher_plan = (decision(time) if teacher_plan is True else
+                    none if teacher_plan is None else teacher_plan)
+    robot_pose = np.zeros((N, 6))
+    robot_pose[:, 0], robot_pose[:, 1], robot_pose[:, 5] = pose
     obs = np.zeros((N, observation_length(3)), dtype=np.float32)
     obs[:, 0] = rows                                  # linear velocity marks the row
     path = np.full((N, 64, 2), np.nan, dtype=np.float32)
     path[:, :path_length, 0] = np.arange(path_length) - 3.0
     path[:, :path_length, 1] = 0.0
     lengths = np.full(N, path_length)
-    np.savez(directory / f'{name}.npz', time=rows / 10.0 if time is None else time,
+    np.savez(directory / f'{name}.npz', time=time,
              vector=obs, leader_path=path, leader_path_length=lengths,
-             cmd_raw=np.tile(cmd_raw, (N, 1)), teacher_cmd=np.tile(teacher_cmd, (N, 1)),
+             plan=plan, teacher_plan=teacher_plan, robot_pose=robot_pose,
              episode_start=np.asarray(start), scenario=np.asarray(scenario),
              seed=np.asarray(seed), vector_version=np.asarray(version))
     (directory / f'{name}.json').write_text(json.dumps(
@@ -39,32 +60,87 @@ def test_the_warm_up_is_the_teams():
     assert WARMUP == TEAM_WARMUP
 
 
-def test_labels_are_clipped_and_scaled_to_minus_one_one():
-    assert scale(LIMITS.T) == pytest.approx(np.array([[-1, -1], [1, 1]]))
-    assert scale(np.array([2.0, -9.0])) == pytest.approx([1.0, -1.0])
-    assert scale(np.array([0.25, 0.0])) == pytest.approx([0.0, 0.0])
-    command = np.array([[0.7, -0.4], [-0.2, 1.1]])
-    assert to_command(scale(command)) == pytest.approx(command)
-
-
-def test_rows_after_the_warm_up_with_the_teachers_command(tmp_path):
+def test_rows_after_the_warm_up_with_the_teachers_decision(tmp_path):
     write_episode(tmp_path)
     data = load([tmp_path])
     first = int((2.0 + WARMUP) * 10)                  # row 70
     assert list(data.row) == list(range(first, N))
     assert data.excluded['warm_up'] == first
     assert data.vector[0, 0] == first                 # the row's own observation
-    assert data.label[0] == pytest.approx(scale(np.array([0.5, 0.2])))
+    assert data.label[0] == pytest.approx([5.0, 0.5, 0.6])   # ahead, offset, speed
+    assert not data.stand.any() and data.label_lag == pytest.approx(np.zeros(len(data)))
     assert data.grid.dtype == np.float16 and data.grid.shape == (N - first, 2, 16, 16)
     assert data.vector.shape == (N - first, 151)
 
 
-def test_the_shadow_command_comes_first(tmp_path):
-    write_episode(tmp_path, method='baseline_rpp', teacher_cmd=(0.3, -0.5))
-    assert load([tmp_path]).label[0] == pytest.approx(scale(np.array([0.3, -0.5])))
+def test_the_target_stays_where_it_is_in_the_world(tmp_path):
+    # The robot at (10, 20) facing +y; the target 4 m ahead of it and 1 m to its left.
+    write_episode(tmp_path, pose=(10.0, 20.0, math.pi / 2),
+                  plan=decision(np.arange(N) / 10.0, target=(9.0, 24.0)))
+    assert load([tmp_path]).label[0, :2] == pytest.approx([4.0, 1.0])
 
 
-def test_another_methods_command_is_no_label(tmp_path):
+def test_standing_still(tmp_path):
+    write_episode(tmp_path, plan=decision(np.arange(N) / 10.0, target=(0.0, 0.0),
+                                          stand=True))
+    data = load([tmp_path])
+    assert data.stand.all() and data.label[0] == pytest.approx([0.0, 0.0, 0.0])
+
+
+def test_the_decision_nearest_in_time_from_the_next_row(tmp_path):
+    time = np.arange(N) / 10.0
+    late = decision(time - 0.1)                   # each arrives a row after its time
+    late[:, 1] = np.arange(N) - 1.0               # its target marks the row it is for
+    write_episode(tmp_path, plan=late)
+    data = load([tmp_path])
+    inner = data.row < N - 1                      # the last row has no next one
+    assert data.label[inner, 0] == pytest.approx(data.row[inner].astype(float))
+    assert np.abs(data.label_lag[inner]).max() < 1e-6
+
+
+def test_rows_with_no_decision_near_in_time_are_left_out(tmp_path):
+    time = np.arange(N) / 10.0
+    stamps = time.copy()
+    stamps[100:102] += 0.3                        # row 100's own and next are far off
+    write_episode(tmp_path, plan=decision(stamps))
+    data = load([tmp_path])
+    assert data.excluded['label_time'] == 1 and 100 not in data.row
+    assert np.abs(data.label_lag).max() <= MAX_LABEL_LAG
+
+
+def test_a_decision_a_tick_away_is_kept():
+    time = np.arange(N) / 10.0
+    stamps = time.copy()
+    stamps[50] = np.nan                           # no decision at row 50's time
+    _, lag = nearest_decision(time, decision(stamps))
+    assert lag[50] == pytest.approx(0.1) and lag[50] <= MAX_LABEL_LAG
+
+
+def test_an_episode_whose_timing_changed_is_refused(tmp_path):
+    write_episode(tmp_path, plan=decision(np.arange(N) / 10.0 - 0.3))
+    with pytest.raises(ValueError, match='timing'):
+        load([tmp_path / ''])
+    write_episode(tmp_path / 'b', plan=decision(np.arange(N) / 10.0 + 0.05))
+    with pytest.raises(ValueError, match='median'):
+        load([tmp_path / 'b'])
+
+
+def test_a_recording_without_decisions_is_refused(tmp_path):
+    write_episode(tmp_path)
+    rec = dict(np.load(tmp_path / 'S1_0.npz'))
+    del rec['teacher_plan']
+    np.savez(tmp_path / 'S1_0.npz', **rec)
+    with pytest.raises(ValueError, match='no decisions'):
+        load([tmp_path])
+
+
+def test_the_shadow_decision_comes_first(tmp_path):
+    shadow = decision(np.arange(N) / 10.0, target=(7.0, -1.0), speed=0.9)
+    write_episode(tmp_path, method='baseline_rpp', teacher_plan=shadow)
+    assert load([tmp_path]).label[0] == pytest.approx([7.0, -1.0, 0.9])
+
+
+def test_another_methods_decision_is_no_label(tmp_path):
     write_episode(tmp_path, name='S1_0', method='baseline_rpp')
     write_episode(tmp_path, name='S1_1', seed=1)
     data = load([tmp_path])
@@ -116,6 +192,7 @@ def test_split_by_seed(tmp_path):
                           seed=seed)
     train, validation = split(load([tmp_path]))
     assert set(train.seed) == {0, 1} and set(validation.seed) == {9000, 9004}
+    assert 9010 in split.__defaults__[0] and 9999 in split.__defaults__[0]
     assert len(train) + len(validation) == 8 * (N - 70)
     assert set(validation.scenario) == {'S1', 'S2'}
 

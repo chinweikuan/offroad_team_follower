@@ -271,9 +271,13 @@ step, the teacher without delay. Episodes may run side by side.
   differences between runs that the others made (about 0.01 in RMS jerk) are small
   against these. The data is collected again with the fixes.
 - **Supported**: the rule program with RPP or MPPI (`rules_*`, `teacher_*`,
-  `baseline_*`), with or without the teacher in shadow. Not: `none`, `forward` and
-  `trail`, and the student, not yet: it is being redesigned, and takes part in lockstep
-  with that work.
+  `baseline_*`), with or without the teacher in shadow, and the student (since ADR
+  0023's work: it decides on the `decide` tick from the step's observation). Not:
+  `none`, `forward` and `trail`; nor the student with `oracle:=true`, which passes on
+  the shadow teacher's decision of the same stage, taken before or after its own.
+  The student's runs were repeated only with an untrained network, which stands still
+  (S1 to S3, identical): its decisions, not yet its driving. The first trained one is
+  run twice before DAgger and the evaluation use it.
 - **D is a multiple of 0.1 s**, the detector's period (`delay_steps`). Other values need
   the detector to work every step.
 - **Still open**: whether the terrain map's reliable subscription (this record's work, below) is needed, which was measured
