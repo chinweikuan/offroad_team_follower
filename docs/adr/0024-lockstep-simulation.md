@@ -197,8 +197,13 @@ kinds of race were found, each by finding the first value to differ between runs
 
 With these, two runs of the teacher and the baseline in S1 to S3 (seed 9000, six
 episodes side by side, twice) were **identical in every recorded value** of every
-episode, and as fast as before (415 to 429 s an episode). The criterion stands; the
-runs meet a stricter one.
+episode, and as fast as before (415 to 429 s an episode). Then all six scenarios with
+seeds 9001 and 9002, both methods, 24 episodes run twice (383 to 462 s an episode):
+every simulated value the same in all 24 pairs. One measured value was not:
+`terrain_map_received`, the recorder's clock when a terrain map arrives, read 15 ms
+early for one map in each of two episodes (2 of 116,532), because the map came before
+the last of the step's `/clock` messages. The map, its stamp and all that followed
+were the same. The criterion stands; the runs meet a stricter one.
 
 ## Decision
 
