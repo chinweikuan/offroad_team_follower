@@ -27,6 +27,7 @@ import math
 import rclpy
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
+from offroad_lockstep.participant import Participant, every, lockstep
 from offroad_msgs.msg import EpisodeStatus, Observation, Person, PersonArray
 from offroad_msgs.msg import PersonDetectionArray
 from offroad_team.team import LEADER_ID, ROUTE_END_MARGIN
@@ -71,11 +72,20 @@ class MonitorNode(Node):
         self.create_subscription(Observation, '/observation', self.on_observation, 10)
         self.create_subscription(Twist, '/cmd_vel_raw', self.on_command, 10)
         self.create_subscription(Twist, '/teacher/cmd_vel', self.on_teacher_command, 10)
-        self.create_timer(PERIOD, self.on_timer)
         self.publish()
+        # Lockstep (ADR 0024): the coordinator's ticks instead of the timer.
+        self.lockstep = Participant(self) if lockstep(self) else None
+        if self.lockstep:
+            self.lockstep.needs_odometry()  # its step's, before a stage
+        every(self, PERIOD, self.on_timer, 'monitor', self.lockstep)
+        if self.lockstep:
+            self.lockstep.output(self.publisher)
+            self.lockstep.start()
 
     def on_odom(self, msg):
         self.odom = msg
+        if self.lockstep:
+            self.lockstep.saw_odometry(msg.header.stamp)
 
     def on_people(self, msg):
         self.people = msg

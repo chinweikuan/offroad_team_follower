@@ -14,6 +14,7 @@ import math
 
 import numpy as np
 import rclpy
+from offroad_lockstep.participant import Participant, every, lockstep, odom_time
 from offroad_msgs.msg import PersonArray, PersonDetection, PersonDetectionArray
 from offroad_worlds.dem import DEFAULT
 from offroad_worlds.generate import make_terrain
@@ -68,7 +69,18 @@ class DetectorNode(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.create_subscription(PersonArray, '/team/ground_truth', self.on_people, 10)
         self.publisher = self.create_publisher(PersonDetectionArray, '/team/detections', 10)
-        self.create_timer(1.0 / rate, self.on_timer)
+        # Lockstep (ADR 0024): the coordinator's ticks instead of the timer.
+        self.lockstep = Participant(self) if lockstep(self) else None
+        if self.lockstep:
+            # The robot and its camera at the step's odometry time, not the latest to
+            # arrive: that was now and then the step before's, and at the start the
+            # camera's static transform was missing now and then (2026-12-17).
+            self.lockstep.needs_transform(
+                self.tf_buffer, self.world_frame, self.robot_frame, self.sensor_frame)
+        every(self, 1.0 / rate, self.on_timer, 'detect', self.lockstep)
+        if self.lockstep:
+            self.lockstep.output(self.publisher)
+            self.lockstep.start()
         self.get_logger().info(
             f'terrain {terrain}; near {params.near_range} m all around, far '
             f'{params.far_range} m within {math.degrees(params.far_fov):.0f} deg; '
@@ -105,10 +117,14 @@ class DetectorNode(Node):
             self.publisher.publish(self.pending.popleft())
 
     def lookup_pose(self):
-        """The latest pose in TF, and its time."""
+        """The latest pose in TF, and its time; in lockstep, the pose at the step's
+        odometry time."""
+        when = Time()
+        if self.lockstep:
+            when = odom_time(Time.from_msg(self.lockstep.stamp).nanoseconds)
         try:
             stamped = self.tf_buffer.lookup_transform(
-                self.world_frame, self.robot_frame, Time())
+                self.world_frame, self.robot_frame, when)
             sensor = self.tf_buffer.lookup_transform(
                 self.world_frame, self.sensor_frame,
                 Time.from_msg(stamped.header.stamp)).transform

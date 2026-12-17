@@ -21,6 +21,7 @@ import rclpy
 from grid_map_msgs.msg import GridMap
 from nav2_msgs.msg import Costmap as CostmapMsg
 from nav_msgs.msg import Odometry
+from offroad_lockstep.participant import Participant, every, lockstep
 from offroad_msgs.msg import (
     EpisodeStatus, MemberObservation, Observation, PersonArray, PersonDetectionArray,
 )
@@ -87,7 +88,14 @@ class BuilderNode(Node):
             CostmapMsg, '/observation_costmap/costmap_raw', self.on_costmap, 1)
         self.create_subscription(GridMap, '/terrain/grid_map', self.on_grid_map, 1)
         self.publisher = self.create_publisher(Observation, '/observation', 10)
-        self.create_timer(1.0 / rate, self.on_timer)
+        # Lockstep (ADR 0024): the coordinator's ticks instead of the timer.
+        self.lockstep = Participant(self) if lockstep(self) else None
+        if self.lockstep:
+            self.lockstep.needs_odometry()  # its step's, before a stage
+        every(self, 1.0 / rate, self.on_timer, 'observe', self.lockstep)
+        if self.lockstep:
+            self.lockstep.output(self.publisher)
+            self.lockstep.start()
 
     def on_status(self, msg: EpisodeStatus):
         if msg.status != EpisodeStatus.STATUS_RUNNING:
@@ -98,6 +106,8 @@ class BuilderNode(Node):
 
     def on_odom(self, msg: Odometry):
         self.odom = msg
+        if self.lockstep:
+            self.lockstep.saw_odometry(msg.header.stamp)
 
     def on_people(self, msg: PersonArray):
         if msg.header.frame_id != self.world_frame:

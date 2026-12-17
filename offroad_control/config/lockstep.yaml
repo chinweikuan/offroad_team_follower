@@ -1,0 +1,6 @@
+# Lockstep (ADR 0024): the controller node updates its costmap in each 'control' tick;
+# Nav2's own update loop, which counts real time, is off (update_frequency 0).
+/**/local_costmap:
+  local_costmap:
+    ros__parameters:
+      update_frequency: 0.0

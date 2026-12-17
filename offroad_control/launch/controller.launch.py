@@ -21,12 +21,17 @@ def nodes(context):
     if controller not in CONTROLLERS:
         raise ValueError(f'controller {controller}: expected one of {CONTROLLERS}')
     config = Path(get_package_share_directory('offroad_control')) / 'config'
+    lockstep = context.launch_configurations.get('lockstep', 'false').lower() == 'true'
+    # Lockstep (ADR 0024): the node updates its costmap in each tick; Nav2's own loop off.
+    extra = [str(config / 'lockstep.yaml')] if lockstep else []
     return [Node(package='offroad_control', executable='controller_node', output='screen',
                  namespace=context.launch_configurations['namespace'],
                  parameters=[str(config / 'costmap.yaml'), str(config / f'{controller}.yaml'),
+                             *extra,
                              {'terrain_layer.grid_map_topic':
                               context.launch_configurations['grid_map_topic'],
-                              'cmd_vel_topic': context.launch_configurations['cmd_vel_topic']}])]
+                              'cmd_vel_topic': context.launch_configurations['cmd_vel_topic'],
+                              'lockstep': lockstep}])]
 
 
 def generate_launch_description():

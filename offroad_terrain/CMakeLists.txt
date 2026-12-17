@@ -17,6 +17,7 @@ find_package(Eigen3 REQUIRED)
 find_package(grid_map_core REQUIRED)
 find_package(grid_map_msgs REQUIRED)
 find_package(grid_map_ros REQUIRED)
+find_package(offroad_lockstep REQUIRED)
 find_package(offroad_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -38,12 +39,12 @@ target_link_libraries(dem_terrain_map terrain_mapper)
 add_executable(terrain_map_node src/terrain_map_node.cpp)
 target_link_libraries(terrain_map_node terrain_mapper)
 ament_target_dependencies(terrain_map_node
-  grid_map_msgs grid_map_ros rclcpp sensor_msgs tf2_eigen tf2_ros)
+  grid_map_msgs grid_map_ros offroad_lockstep rclcpp sensor_msgs tf2_eigen tf2_ros)
 
 add_executable(teacher_terrain_map_node src/teacher_terrain_map_node.cpp)
 target_link_libraries(teacher_terrain_map_node dem_terrain_map)
 ament_target_dependencies(teacher_terrain_map_node
-  grid_map_msgs grid_map_ros offroad_msgs rclcpp tf2_ros)
+  grid_map_msgs grid_map_ros offroad_lockstep offroad_msgs rclcpp tf2_ros)
 
 install(TARGETS terrain_mapper dem_terrain_map LIBRARY DESTINATION lib ARCHIVE DESTINATION lib)
 install(TARGETS terrain_map_node teacher_terrain_map_node DESTINATION lib/${PROJECT_NAME})

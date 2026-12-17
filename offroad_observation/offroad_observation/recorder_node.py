@@ -70,6 +70,7 @@ from geometry_msgs.msg import Twist
 from grid_map_msgs.msg import GridMap
 from nav2_msgs.msg import SpeedLimit
 from nav_msgs.msg import Odometry
+from offroad_lockstep.participant import Participant, lockstep
 from offroad_msgs.msg import (
     EpisodeStatus, Observation, PersonArray, SafetyFilter, TeamEvent,
 )
@@ -136,6 +137,15 @@ class RecorderNode(Node):
         self.terrain_map_stamps, self.terrain_map_received = [], []
         self.create_subscription(GridMap, '/terrain/grid_map', self.on_terrain_map, 10,
                                  raw=True)
+        # Lockstep (ADR 0024): the row is written on the coordinator's tick, after the
+        # step's command, from the step's observation; without it, as each arrives.
+        self.lockstep = Participant(self) if lockstep(self) else None
+        if self.lockstep:
+            self.lockstep.needs_odometry()  # its step's, before a stage
+        self.latest = None
+        if self.lockstep:
+            self.lockstep.on('record', self.on_record)
+            self.lockstep.start()
 
     def on_cmd(self, msg: Twist):
         self.cmd = (msg.linear.x, msg.angular.z)
@@ -152,6 +162,8 @@ class RecorderNode(Node):
 
     def on_odom(self, msg: Odometry):
         self.odom = msg
+        if self.lockstep:
+            self.lockstep.saw_odometry(msg.header.stamp)
 
     def on_status(self, msg: EpisodeStatus):
         self.status = msg
@@ -172,6 +184,17 @@ class RecorderNode(Node):
         self.terrain_map_received.append(self.get_clock().now().nanoseconds * 1e-9)
 
     def on_observation(self, msg: Observation):
+        if self.lockstep:
+            self.latest = msg
+            return
+        self.add_row(msg)
+
+    def on_record(self):
+        if self.latest is not None:
+            self.add_row(self.latest)
+            self.latest = None
+
+    def add_row(self, msg: Observation):
         if self.odom is None:
             pose, twist = (math.nan,) * 6, NAN2
         else:

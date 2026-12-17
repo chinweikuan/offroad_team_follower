@@ -25,6 +25,15 @@
 // start or a new speed limit becomes an S-curve instead of a step, which the robot felt
 // as jerk (2.c; acceleration_limit.hpp). Zero or less turns a limit off. The safety filter
 // after this node still stops the robot at once when it must.
+//
+// In lockstep (ADR 0024) the coordinator's 'control' ticks replace the timer, and the
+// costmap is updated in the tick instead of in Nav2's own loop, which counts real time
+// (update_frequency 0 turns that loop off): first the costmap's waiting messages are
+// taken (its node is spun here, not in a thread of its own), so it has the terrain map
+// of this step, then updateMap(), then the command. The odometry and the robot's
+// transform come from Gazebo, not from a stage before this one, so nothing makes them
+// arrive before the tick: the tick waits for those of its step, or the command was made
+// now and then from the step before's speed (2026-12-17).
 
 #include <chrono>
 #include <memory>
@@ -41,8 +50,11 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "offroad_control/acceleration_limit.hpp"
+#include "offroad_costmap/activate.hpp"
+#include "offroad_lockstep/participant.hpp"
 #include "pluginlib/class_loader.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "tf2_ros/buffer_interface.h"
 
 namespace offroad_control
 {
@@ -74,6 +86,7 @@ public:
     costmap_ros_ = std::make_shared<nav2_costmap_2d::Costmap2DROS>(
       "local_costmap", std::string{get_namespace()}, "local_costmap",
       get_parameter("use_sim_time").as_bool());
+    lockstep_ = offroad_lockstep::enabled(*this);
   }
 
   ~ControllerNode() override
@@ -82,10 +95,12 @@ public:
       late_ticks_, failures_);
     // The plugins first, while their libraries are loaded, then the costmap and its
     // thread: left to the members' order, MPPI crashed the process on the way out.
+    participant_.reset();
     timer_.reset();
     controller_.reset();
     goal_checker_.reset();
     costmap_thread_.reset();
+    costmap_executor_.reset();
     costmap_ros_.reset();
     // Never unload the plugins' libraries: unloading them as the process ended crashed
     // it (exit code -11) with RPP and MPPI alike, after everything was saved. The
@@ -98,7 +113,12 @@ protected:
   CallbackReturn on_configure(const rclcpp_lifecycle::State &) override
   {
     costmap_ros_->configure();
-    costmap_thread_ = std::make_unique<nav2_util::NodeThread>(costmap_ros_);
+    if (lockstep_) {
+      costmap_executor_ = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+      costmap_executor_->add_node(costmap_ros_->get_node_base_interface());
+    } else {
+      costmap_thread_ = std::make_unique<nav2_util::NodeThread>(costmap_ros_);
+    }
     auto node = shared_from_this();
     controller_ = controller_loader_->createSharedInstance(
       get_parameter("controller_plugin").as_string());
@@ -113,15 +133,28 @@ protected:
     max_linear_jerk_ = get_parameter("max_linear_jerk").as_double();
     cmd_publisher_ = create_publisher<geometry_msgs::msg::Twist>(
       get_parameter("cmd_vel_topic").as_string(), 10);
+    rclcpp::SubscriptionOptions inputs;
+    if (lockstep_) {
+      // Taken in the tick, by the costmap's executor (waitForInputs): an executor takes
+      // ready messages in no set order, and a tick taken before the step's plan, which
+      // had arrived, ran on the step before's (2026-12-17).
+      inputs_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive, false);
+      inputs.callback_group = inputs_group_;
+      costmap_executor_->add_callback_group(inputs_group_, get_node_base_interface());
+    }
     odom_subscription_ = create_subscription<nav_msgs::msg::Odometry>(
       get_parameter("odom_topic").as_string(), 10,
-      [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) {velocity_ = msg->twist.twist;});
+      [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) {
+        velocity_ = msg->twist.twist;
+        odom_stamp_ = rclcpp::Time(msg->header.stamp, RCL_ROS_TIME);
+      }, inputs);
     plan_subscription_ = create_subscription<nav_msgs::msg::Path>(
       get_parameter("plan_topic").as_string(), 1,
-      [this](nav_msgs::msg::Path::ConstSharedPtr msg) {plan_ = *msg; new_plan_ = true;});
+      [this](nav_msgs::msg::Path::ConstSharedPtr msg) {plan_ = *msg; new_plan_ = true;}, inputs);
     limit_subscription_ = create_subscription<nav2_msgs::msg::SpeedLimit>(
       get_parameter("speed_limit_topic").as_string(), 1,
-      [this](nav2_msgs::msg::SpeedLimit::ConstSharedPtr msg) {speed_limit_ = msg->speed_limit;});
+      [this](nav2_msgs::msg::SpeedLimit::ConstSharedPtr msg) {speed_limit_ = msg->speed_limit;},
+      inputs);
     RCLCPP_INFO(get_logger(), "%s every %.3f s of simulated time",
       get_parameter("controller_plugin").as_string().c_str(), period_);
     return CallbackReturn::SUCCESS;
@@ -129,11 +162,27 @@ protected:
 
   CallbackReturn on_activate(const rclcpp_lifecycle::State &) override
   {
-    costmap_ros_->activate();
+    if (lockstep_) {
+      offroad_costmap::activateWithoutLoop(*costmap_ros_);
+    } else {
+      costmap_ros_->activate();
+    }
     controller_->activate();
     cmd_publisher_->on_activate();
-    timer_ = rclcpp::create_timer(
-      this, get_clock(), rclcpp::Duration::from_seconds(period_), [this]() {tick();});
+    if (lockstep_) {
+      participant_ = std::make_unique<offroad_lockstep::Participant<ControllerNode>>(*this);
+      participant_->on("control", [this]() {
+          waitForInputs();
+          costmap_executor_->spin_some();
+          costmap_ros_->updateMap();
+          tick();
+        });
+      participant_->output(cmd_publisher_);
+      participant_->start();
+    } else {
+      timer_ = rclcpp::create_timer(
+        this, get_clock(), rclcpp::Duration::from_seconds(period_), [this]() {tick();});
+    }
     return CallbackReturn::SUCCESS;
   }
 
@@ -155,6 +204,21 @@ protected:
   }
 
 private:
+  // Lockstep: takes the plan and the speed limit of this step, which have arrived, and
+  // waits until the odometry of this step (the latest at or before now) and the robot's
+  // transform at its time are here.
+  void waitForInputs()
+  {
+    const rclcpp::Time when = offroad_lockstep::odomTime(get_clock()->now());
+    offroad_lockstep::waitFor(
+      [this, &when]() {
+        costmap_executor_->spin_some();
+        return odom_stamp_ >= when && costmap_ros_->getTfBuffer()->canTransform(
+          costmap_ros_->getGlobalFrameID(), costmap_ros_->getBaseFrameID(),
+          tf2_ros::fromRclcpp(when));
+      }, get_logger(), "odometry or transform of the step");
+  }
+
   void tick()
   {
     const rclcpp::Time now = get_clock()->now();
@@ -204,6 +268,11 @@ private:
   rclcpp::Subscription<nav_msgs::msg::Path>::SharedPtr plan_subscription_;
   rclcpp::Subscription<nav2_msgs::msg::SpeedLimit>::SharedPtr limit_subscription_;
   rclcpp::TimerBase::SharedPtr timer_;
+  bool lockstep_{false};
+  rclcpp::executors::SingleThreadedExecutor::SharedPtr costmap_executor_;
+  rclcpp::CallbackGroup::SharedPtr inputs_group_;  // lockstep: odometry, plan, limit
+  rclcpp::Time odom_stamp_{0, 0, RCL_ROS_TIME};
+  std::unique_ptr<offroad_lockstep::Participant<ControllerNode>> participant_;
 
   double period_{0.05};
   double max_linear_accel_{1.0};

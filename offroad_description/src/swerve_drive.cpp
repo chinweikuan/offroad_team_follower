@@ -4,6 +4,9 @@
 // joint toward the direction its corner moves and spins the wheel at that speed
 // (swerve_kinematics.hpp).
 //
+// It counts the commands it has received on /lockstep/drive_ack (gz.msgs.Int32), so the
+// lockstep coordinator (ADR 0024) steps only once the step's command is here.
+//
 // <plugin filename="offroad_swerve_drive" name="offroad_description::SwerveDrive">
 //   <topic>/cmd_vel</topic>
 //   <wheel_radius>0.1</wheel_radius>
@@ -15,6 +18,7 @@
 //   <max_angular_velocity>, <max_linear_acceleration>, <max_linear_deceleration>
 // </plugin>
 
+#include <gz/msgs/int32.pb.h>
 #include <gz/msgs/twist.pb.h>
 
 #include <gz/plugin/Register.hh>
@@ -77,6 +81,7 @@ public:
       }
     }
     const auto topic = sdf->Get<std::string>("topic", "/cmd_vel").first;
+    ack_ = node_.Advertise<gz::msgs::Int32>("/lockstep/drive_ack");
     node_.Subscribe(topic, &SwerveDrive::OnCommand, this);
   }
 
@@ -122,9 +127,14 @@ private:
 
   void OnCommand(const gz::msgs::Twist & msg)
   {
-    std::lock_guard<std::mutex> lock(mutex_);
-    target_v_ = msg.linear().x();
-    target_w_ = msg.angular().z();
+    gz::msgs::Int32 ack;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      target_v_ = msg.linear().x();
+      target_w_ = msg.angular().z();
+      ack.set_data(++commands_);
+    }
+    ack_.Publish(ack);
   }
 
   static double SteerPosition(gz::sim::EntityComponentManager & ecm, gz::sim::Entity joint)
@@ -150,6 +160,8 @@ private:
 
   gz::sim::Model model_;
   gz::transport::Node node_;
+  gz::transport::Node::Publisher ack_;
+  int commands_{0};
   std::vector<Corner> corners_;
   std::mutex mutex_;
   double target_v_{0.0};
