@@ -131,3 +131,41 @@ relative part over all scenarios.
   narrow it.
 - The margins are per run and pooled over S1 to S7. The per-scenario judgments only show
   where a difference comes from; with 10 pairs they are wide.
+
+## Note (2026-12-18): the margins checked in lockstep
+
+The phase 2.f batch was run again in lockstep (ADR 0024), the same S1 to S7 x 10 seeds
+with RPP, 70 pairs, and both batches compared with `compare_methods` as it is now:
+
+| Metric | Baseline, before | Lockstep | Half-width, before | Lockstep | Margin |
+|---|---|---|---|---|---|
+| In range | 0.830 | 0.853 | 0.029 | 0.019 | 5 points |
+| Someone behind | 0.918 | 0.945 | 0.029 | 0.023 | 5 points |
+| Correct stops, of 26 | 0.731 | 0.769 | 0.089 | 0.050 | 10 points |
+| Terrain interventions per run | 0.057 | 0 | 0.064 | 0 | 0.1 |
+| People interventions per run | 0.014 | 0 | 0.021 | 0 | 0.05 |
+| Blocking episodes per run | 0.057 | 0.071 | 0.050 | 0.050 | 0.1 |
+| Stuck events per run | 0 | 0 | 0 | 0 | 0.05 |
+| RMS jerk | 0.648 m/s³ | 0.414 m/s³ | 0.037 | 0.022 | 0.065, now 0.041 |
+| Steering reversals per minute | 4.12 | 3.97 | 0.18 | 0.21 | 0.41, now 0.40 |
+
+**The margins are unchanged.** Every interval is narrower than its margin, so no
+metric needs more runs to be judged. The margins of RMS jerk and steering reversals
+are 10 % of the baseline and follow it; jerk's is now stricter, 0.041.
+
+- **The baseline is better in lockstep**: in range +2 points, someone behind +3, RMS
+  jerk 36 % lower. The teacher against it: worse in none; clearly better in RMS jerk
+  (-0.178 [-0.201, -0.156]) and steering reversals (-3.79 [-4.00, -3.58] per minute),
+  at half, one and one and a half times the margins. Its lead shrank: in range +0.020
+  [+0.003, +0.040], someone behind +0.008 [-0.014, +0.031], no longer better. Its
+  terrain interventions, at the edge before, were none.
+- **Neither had a terrain or people intervention**, and neither was stuck. With the
+  baseline at 0 the difference is the method's own count, and its interval has no
+  baseline's spread: the margin then acts as a limit on the method. With one event in
+  each run that has any, a method is found worse at 4 terrain interventions in 70 runs
+  spread over the scenarios, or 5 in one scenario, and at 2 people interventions or 2
+  stuck events (`compare` on these counts; the bootstrap's interval reaches beyond the
+  mean). The margin table's "one more is within the margin and two more beyond" holds.
+  These are stricter than with the batch before, whose baseline had 4 terrain
+  interventions; the reasons for the margins are about what the team would notice, not
+  about the baseline's count, so they stay.
