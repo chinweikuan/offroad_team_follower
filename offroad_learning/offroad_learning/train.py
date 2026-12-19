@@ -1,18 +1,18 @@
-"""Train Policy 1 (ADR 0023) on recorded episodes, on the Mac's GPU: behavior cloning, and
-each DAgger round on all the data so far.
+"""Train Policy 1 (ADR 0023 and 0025) on recorded episodes, on the Mac's GPU: behavior
+cloning, and each DAgger round on all the data so far.
 
-Run in the offroad_ml conda environment (tools/ml_smoke/environment.yml), with
-offroad_follower's path on the Python path for the labels:
+Run in the offroad_ml conda environment (tools/ml_smoke/environment.yml):
 
-    PYTHONPATH=offroad_learning:offroad_follower python -m offroad_learning.train \
+    PYTHONPATH=offroad_learning python -m offroad_learning.train \
         ~/Developer/offroad_data/bc --out runs/r0_s0 --seed 0
 
 The data is split by seed (dataset.py). The epoch is chosen on the DAgger rounds' last
 seeds (1000 r + 16, the student's own states; dataset.held_out), or before any round on
 the validation seeds (the teacher's driving), whose loss is reported in both cases.
 
-A hurdle model (model.py). The loss is the Huber loss on the standardized decision,
-averaged over its three outputs, on the rows where the teacher moves, plus the binary
+A hurdle model (model.py). The loss is the Huber loss on the standardized output, on the
+rows where the teacher moves: its mean over the route's 30 coordinates plus the speed
+limit's, so that the route and the speed count as one each (ADR 0025), plus the binary
 cross-entropy of standing still on every row, weighted by `stand_weight`; the class's
 gradient stops at its layer, so it does not change the rest. The epoch is chosen on the
 decision's loss alone: chosen on the sum under ADR 0022, a class that overfit in an epoch
@@ -22,8 +22,9 @@ best epoch's weights are kept, and training stops when it has not improved for
 unless --keep-velocity.
 
 Writes <out>.pt, the checkpoint the policy node loads, and <out>.json: the losses per
-epoch, the validation errors in metres and m/s, the stand class's recall and false
-stands, the sizes and the time taken.
+epoch, the validation errors (the route's points' mean distance from the teacher's and
+the farthest point's, in metres, and the speed limit's in m/s), the stand class's recall
+and false stands, the sizes and the time taken.
 """
 
 import argparse
@@ -39,7 +40,7 @@ from torch import nn
 from offroad_learning.dataset import Data, held_out, load, split
 from offroad_learning.features import FeatureConfig, vector_size
 from offroad_learning.model import SIZES, Policy, Size, parameter_count, save
-from offroad_learning.plan_labels import OUTPUTS
+from offroad_learning.route_labels import POINTS, ROUTE, SPEED
 
 
 def device_default() -> str:
@@ -64,12 +65,14 @@ class Tensors:
 
 
 def losses(model: Policy, grid, vector, label, stand, delta: float):
-    """(the decision's Huber loss summed over moving rows and averaged over outputs, the
-    stand class's cross-entropy summed over rows, the logits)."""
+    """(the output's Huber loss summed over moving rows, each row's the mean over the
+    route's coordinates plus the speed limit's; the stand class's cross-entropy summed
+    over rows; the outputs; the logits)."""
     output, logit = model(grid, vector)
     moving = stand < 0.5
-    decision = nn.functional.huber_loss(output[moving], model.standardize(label[moving]),
-                                        delta=delta, reduction='sum') / len(OUTPUTS)
+    huber = nn.functional.huber_loss(output[moving], model.standardize(label[moving]),
+                                     delta=delta, reduction='none')
+    decision = (huber[:, ROUTE].mean(dim=1) + huber[:, SPEED]).sum()
     standing = nn.functional.binary_cross_entropy_with_logits(logit, stand, reduction='sum')
     return decision, standing, output, logit
 
@@ -77,28 +80,33 @@ def losses(model: Policy, grid, vector, label, stand, delta: float):
 @torch.no_grad()
 def evaluate(model: Policy, tensors: Tensors, delta: float = 1.0,
              batch: int = 8192) -> dict:
-    """On moving rows: the decision's loss and each output's mean absolute error, in
-    metres and m/s; on every row: the stand class's loss, the share of the teacher's
-    stands it calls (stand_recall) and of the teacher's moving rows it calls standing
-    (stand_false)."""
+    """On moving rows: the output's loss; the route's error, the mean distance of its
+    points from the teacher's (route_m) and of its farthest point (end_m), in metres; the
+    speed limit's mean absolute error in m/s. On every row: the stand class's loss, the
+    share of the teacher's stands it calls (stand_recall) and of the teacher's moving rows
+    it calls standing (stand_false)."""
     model.eval()
-    decision = standing = 0.0
-    error, moving_rows = np.zeros(len(OUTPUTS)), 0
+    decision = standing = route_m = end_m = speed = 0.0
+    moving_rows = 0
     called = np.zeros((2, 2))   # [the teacher stands][called standing]
-    for start in range(0, len(tensors), batch):
-        index = torch.arange(start, min(start + batch, len(tensors)),
-                             device=tensors.label.device)
+    n = len(tensors)
+    for i in range(0, n, batch):
+        index = torch.arange(i, min(i + batch, n), device=tensors.stand.device)
         grid, vector, label, stand = tensors.batch(index)
         d, s, output, logit = losses(model, grid, vector, label, stand, delta)
         decision, standing = decision + d.item(), standing + s.item()
-        moving = (stand < 0.5).cpu().numpy()
-        predicted = model.label(output).cpu().numpy()
-        error += np.abs(predicted - label.cpu().numpy())[moving].sum(axis=0)
-        moving_rows += int(moving.sum())
+        moving = stand < 0.5
+        if moving.any():
+            got, want = model.label(output[moving]), label[moving]
+            distance = (got[:, ROUTE] - want[:, ROUTE]).reshape(-1, POINTS, 2).norm(dim=2)
+            route_m += distance.mean(dim=1).sum().item()
+            end_m += distance[:, -1].sum().item()
+            speed += (got[:, SPEED] - want[:, SPEED]).abs().sum().item()
+            moving_rows += int(moving.sum())
         np.add.at(called, (stand.long().cpu().numpy(), (logit > 0).long().cpu().numpy()), 1)
-    n, m = len(tensors), max(moving_rows, 1)
-    return {'loss': decision / m, 'stand_loss': standing / n,
-            **{f'mae_{name}': error[k] / m for k, name in enumerate(OUTPUTS)},
+    m = max(moving_rows, 1)
+    return {'loss': decision / m, 'stand_loss': standing / n, 'route_m': route_m / m,
+            'end_m': end_m / m, 'mae_speed': speed / m,
             'stand_recall': called[1, 1] / max(called[1].sum(), 1),
             'stand_false': called[0, 1] / max(called[0].sum(), 1)}
 
@@ -142,8 +150,8 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
                         for k, v in evaluate(model, other, delta).items()})
         history.append(row)
         log(f'epoch {epoch}: train {row["train_loss"]:.4f}, validation '
-            f'{row["validation_loss"]:.4f} (ahead {row["validation_mae_ahead"]:.2f} m, '
-            f'offset {row["validation_mae_offset"]:.2f} m, speed '
+            f'{row["validation_loss"]:.4f} (route {row["validation_route_m"]:.2f} m, end '
+            f'{row["validation_end_m"]:.2f} m, speed '
             f'{row["validation_mae_speed"]:.3f} m/s), stand '
             f'{row["validation_stand_loss"]:.4f} (recall '
             f'{row["validation_stand_recall"]:.2f}, false '
