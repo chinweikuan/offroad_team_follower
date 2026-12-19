@@ -97,6 +97,15 @@ them apart, and changing the output from three numbers to points does not change
 The stop is then executed by the same controller as the baseline's, with an empty route
 and a speed limit of 0, not by cutting a command.
 
+The regression's loss is the mean over the 30 coordinates plus the speed limit's: the
+route and the speed count as one each. Averaging the coordinates first keeps the route's
+weight from the number of points, which is a choice of representation: 32 points would
+otherwise weigh the route twice as much. Averaging all 31 outputs would leave the speed
+limit a 31st. One to one is a choice, untested against others, as Huber with delta 1 is:
+a time to turn the speed's error into metres (RPP's 1.5 s of look-ahead), or a ratio
+tuned on the development set, which needs several training seeds per ratio. Training
+reports the route's and the speed's errors apart, to show which is learned worse.
+
 ### Execution
 
 - **A. As the interface check:** the points put in odom with the robot's pose at the
@@ -164,7 +173,10 @@ numbers of ADR 0023 and the experiments of 2026-12-15 leave the code.
   teacher drives, `teacher_route` where it is in shadow. It is put in the robot's frame
   of the row and taken at 15 points along it. The recorder keeps a route every 0.25 m,
   so its last stretch, up to 0.25 m, is not kept; the label extends the last kept point
-  along its segment to the route's recorded length. A route longer than 24 m is cut
+  along its segment to the route's recorded length; a moving route under 0.25 m keeps
+  one point and no direction, and its row is left out (0.08 % of rows in stage 4). In
+  lockstep the route and the decision of a tick are stamped the same as their row; the
+  decision gives the speed limit and standing still. A route longer than 24 m is cut
   there; none was in stage 4. The rows' rules of 0023 hold with the route's stamp in
   place of the decision's: a row more than 110 ms from it is left out, an episode whose
   median lag is over 20 ms is refused.
