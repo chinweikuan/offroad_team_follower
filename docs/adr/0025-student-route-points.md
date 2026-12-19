@@ -197,3 +197,34 @@ numbers of ADR 0023 and the experiments of 2026-12-15 leave the code.
 - 0023's time estimates predate lockstep. In lockstep, six episodes side by side take
   about 85 to 95 s each of real time: 60 episodes in about 1.5 hours, the 300 of
   behavior cloning in about 7.
+
+## Note (2026-12-19): the oracle with this record's code
+
+The numbers above came from the experiment's code (16 points on the teacher's route,
+starting where it starts). The oracle of the code that implements this record (15
+points from the robot, `1887f0a`) ran the development set again in lockstep: 60
+episodes, no failure, no stage gave up waiting.
+
+| Paired, 60 episodes | 16 points | This code | Difference [95 % CI] |
+|---|---|---|---|
+| In range | 0.8945 | 0.8945 | +0.00002 |
+| Blocking s | 0.808 | 0.813 | +0.005 [−0.003, +0.017] |
+| RMS jerk | 0.237 | 0.235 | −0.002 [−0.006, +0.001] |
+| Reversals/min | 0.174 | 0.182 | +0.009 [0, +0.022] |
+
+Correct stops, interventions and stuck events are equal. 58 episodes reversed as often
+as before; S2 9002 and S6 9006 once more each. With the 16 points as the baseline, ADR
+0021's rule judges that worse (margin 0.017, the CI reaching 0.022), at ×0.5 too, not
+at ×1.5. It is the oracle's own unrepeatability in lockstep (0024), not a difference
+of the code; the rule is meant for a method against a baseline.
+
+What it shows for later: a baseline that reverses nearly never has a reversal margin
+of about two reversals in 60 episodes. A student compared with the teacher (0.170 per
+minute) meets the same.
+
+Against the others, this code's oracle stands where the 16 points stood: against the
+baseline, RMS jerk −0.179 [−0.220, −0.140] and reversals −3.43 [−3.69, −3.16] per
+minute, both clearly better, and 1.0 s less blocking; against the teacher, RMS jerk
++0.015 [+0.004, +0.028], judged worse (the 16 points: +0.017 [+0.005, +0.031]). This is
+the cost of following RPP's carrot (Consequences): a student on this interface does not
+drive smoother than this oracle. Data: `offroad_data/stage4/b16_*`.
