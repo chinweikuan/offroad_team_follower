@@ -1,6 +1,6 @@
 # 0023. The student plans: imitation at the rule program's output
 
-Status: Accepted
+Status: Accepted; its output, standing still and execution superseded by ADR 0025
 Date: 2026-12-15
 
 Supersedes ADR 0022, and ADR 0008 for the output of Policy 1, the student (the
