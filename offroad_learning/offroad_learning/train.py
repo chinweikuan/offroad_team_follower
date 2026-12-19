@@ -6,9 +6,13 @@ Run in the offroad_ml conda environment (tools/ml_smoke/environment.yml):
     PYTHONPATH=offroad_learning python -m offroad_learning.train \
         ~/Developer/offroad_data/bc --out runs/r0_s0 --seed 0
 
-The data is split by seed (dataset.py). The epoch is chosen on the DAgger rounds' last
-seeds (1000 r + 16, the student's own states; dataset.held_out), or before any round on
-the validation seeds (the teacher's driving), whose loss is reported in both cases.
+The data is split by seed (dataset.py). The epoch is chosen on the validation seeds (the
+teacher's driving, 9000 and up). The DAgger rounds' last seeds (1000 r + 16, the
+student's own states; dataset.held_out) are not trained on and only reported: six
+episodes a round, they followed one state too closely to choose (ADR 0023, note of
+2026-12-19). A best epoch under MIN_EPOCH is a sign of ADR 0022's problem, the teacher's
+states drifting from the data's as DAgger data grows: the checkpoint is saved, and the
+run exits with status 3 for the choice to be discussed before the checkpoint drives.
 
 A hurdle model (model.py). The loss is the Huber loss on the standardized output, on the
 rows where the teacher moves: its mean over the route's 30 coordinates plus the speed
@@ -30,6 +34,7 @@ and false stands, the sizes and the time taken.
 import argparse
 import copy
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -41,6 +46,8 @@ from offroad_learning.dataset import Data, held_out, load, split
 from offroad_learning.features import FeatureConfig, vector_size
 from offroad_learning.model import SIZES, Policy, Size, parameter_count, save
 from offroad_learning.route_labels import POINTS, ROUTE, SPEED
+
+MIN_EPOCH = 5   # a best epoch under it stops for a discussion (ADR 0023, 2026-12-19)
 
 
 def device_default() -> str:
@@ -114,9 +121,10 @@ def evaluate(model: Policy, tensors: Tensors, delta: float = 1.0,
 def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
           batch: int = 1024, lr: float = 1e-3, patience: int = 5, delta: float = 1.0,
           device: str | None = None, seed: int = 0, drop_velocity: bool = True,
-          stand_weight: float = 1.0, also: Data | None = None, log=print):
+          stand_weight: float = 1.0, held_out_data: Data | None = None, log=print):
     """(model with the best epoch's weights, history: one dict per epoch). The epoch is
-    chosen on validation_data's decision loss; `also` is only measured, as `teacher_*`."""
+    chosen on validation_data's decision loss; held_out_data is only measured, as
+    `held_out_*`."""
     device = device or device_default()
     torch.manual_seed(seed)
     model = Policy(vector_size(train_data.config), size, drop_velocity)
@@ -124,7 +132,8 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
     model.to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     training, validation = Tensors(train_data, device), Tensors(validation_data, device)
-    other = Tensors(also, device) if also is not None and len(also) else None
+    other = (Tensors(held_out_data, device)
+             if held_out_data is not None and len(held_out_data) else None)
     generator = torch.Generator(device='cpu').manual_seed(seed)
     best, best_loss, waited, history = None, float('inf'), 0, []
     for epoch in range(1, epochs + 1):
@@ -146,7 +155,7 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
                   for k, v in evaluate(model, validation, delta).items()},
                'seconds': time.perf_counter() - start}
         if other is not None:
-            row.update({f'teacher_{k}': v
+            row.update({f'held_out_{k}': v
                         for k, v in evaluate(model, other, delta).items()})
         history.append(row)
         log(f'epoch {epoch}: train {row["train_loss"]:.4f}, validation '
@@ -156,7 +165,9 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
             f'{row["validation_stand_loss"]:.4f} (recall '
             f'{row["validation_stand_recall"]:.2f}, false '
             f'{row["validation_stand_false"]:.3f})'
-            + (f', teacher {row["teacher_loss"]:.4f}' if other is not None else '')
+            + (f', held out {row["held_out_loss"]:.4f} (route '
+               f'{row["held_out_route_m"]:.2f} m, recall '
+               f'{row["held_out_stand_recall"]:.2f})' if other is not None else '')
             + f', {row["seconds"]:.1f} s')
         if row['validation_loss'] < best_loss:
             best, best_loss, waited = copy.deepcopy(model.state_dict()), \
@@ -191,23 +202,19 @@ def main(argv=None):
     start = time.perf_counter()
     data = load(args.dirs, config)
     train_data, teacher_data = split(data)
-    train_data, selection = held_out(train_data)
-    if len(selection):
-        validation_data, also = selection, teacher_data
-    elif len(teacher_data):
-        validation_data, also = teacher_data, None
-    else:
-        parser.error('no held-out DAgger seeds and no validation episodes (seeds 9000 and '
-                     'up) in the directories')
-    chosen_on = 'DAgger held out' if also is not None else 'validation seeds'
+    train_data, held_out_data = held_out(train_data)
+    validation_data = teacher_data
+    if not len(validation_data):
+        parser.error('no validation episodes (seeds 9000 and up) in the directories')
     print(f'{len(train_data)} training examples; the epoch chosen on '
-          f'{len(validation_data)} ({chosen_on}); loaded in '
+          f'{len(validation_data)} (validation seeds); {len(held_out_data)} held out; '
+          f'loaded in '
           f'{time.perf_counter() - start:.0f} s; label lag |p99| '
           f'{1000 * np.percentile(np.abs(train_data.label_lag), 99):.0f} ms')
     size = SIZES[args.size]
     model, history = train(train_data, validation_data, size, args.epochs, args.batch,
                            args.lr, args.patience, args.delta, args.device, args.seed,
-                           not args.keep_velocity, args.stand_weight, also)
+                           not args.keep_velocity, args.stand_weight, held_out_data)
     best = min(history, key=lambda r: r['validation_loss'])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     save(args.out.with_suffix('.pt'), model.cpu(), size, config,
@@ -215,7 +222,9 @@ def main(argv=None):
     summary = {'size': args.size, 'parameters': parameter_count(model),
                'train_examples': len(train_data),
                'validation_examples': len(validation_data),
-               'epoch_chosen_on': 'held_out' if also is not None else 'validation_seeds',
+               'epoch_chosen_on': 'validation_seeds',
+               'held_out_examples': len(held_out_data),
+               'too_early': best['epoch'] < MIN_EPOCH,
                'train_episodes': len(set(train_data.episode.tolist())),
                'validation_episodes': len(set(validation_data.episode.tolist())),
                'stand_share': float(train_data.stand.mean()),
@@ -229,6 +238,10 @@ def main(argv=None):
           f'stand recall {best["validation_stand_recall"]:.2f}, false '
           f'{best["validation_stand_false"]:.3f}; {parameter_count(model):,} parameters; '
           f'saved {args.out.with_suffix(".pt")}')
+    if best['epoch'] < MIN_EPOCH:
+        print(f'best epoch {best["epoch"]} is under {MIN_EPOCH}: discuss the choice before '
+              'this checkpoint drives (ADR 0023, note of 2026-12-19)', file=sys.stderr)
+        sys.exit(3)
 
 
 if __name__ == '__main__':

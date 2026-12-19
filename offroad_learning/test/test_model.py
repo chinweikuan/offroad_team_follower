@@ -79,6 +79,16 @@ def test_training_learns_and_keeps_the_best_epoch():
     assert best == pytest.approx(min(losses), rel=1e-4)
 
 
+def test_held_out_data_is_reported_and_does_not_choose_the_epoch():
+    fit, test = parts(data(n=1024))
+    far = parts(data(n=1024, seed=1))[1]
+    common = dict(epochs=4, batch=64, device='cpu', log=lambda _: None)
+    _, alone = train(fit, test, Size(), **common)
+    _, both = train(fit, test, Size(), held_out_data=far, **common)
+    assert all(np.isfinite(r['held_out_loss']) for r in both)
+    assert [r['validation_loss'] for r in both] == [r['validation_loss'] for r in alone]
+
+
 def test_early_stopping():
     fit, test = parts(data(n=512))
     _, history = train(fit, test, Size(), epochs=50, batch=64, lr=0.05, patience=2,

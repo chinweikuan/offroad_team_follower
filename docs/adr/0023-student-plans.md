@@ -200,3 +200,36 @@ controller (`route`, `teacher_route`), since this note their first 24 m: the tea
 longest in lockstep was 22 m, and the 16 m kept before held 98.6 % of its rows. So the
 data of stage 4 serves either. The numbers above are from the asynchronous simulation
 and are checked again in lockstep.
+
+## Note (2026-12-19): the epoch chosen on the validation seeds
+
+Round 1 of stage 4 (ADR 0025's output, three round-0 models driving 102 episodes) chose
+its epoch on the held-out seed 1016 as 0022 left it: epochs 8, 1 and 1. Over the
+epochs the validation seeds' loss fell from 0.16 to 0.09, while the held-out loss only
+wandered (0.34 to 0.56, route error 1.1 to 1.8 m). The six held-out episodes were not
+alike: S1 to S4 had route errors of 0.46 and 0.68 m (model r1_s0), S5 and S6 2.98 m.
+In S5 and S6, driven by r0_s2, the leader stopped at 76.8 s and the student stood 25.8
+m behind it from about 110 s to the end, its stand class over 0.5; the shadow teacher
+asked all along for 5.8 m more at 1.0 m/s. The labels are right. About 2600 rows of
+that one state were a fifth of the held-out set's moving rows, and the score
+followed how long a route the network gave there (11 to 12 m against 5.8). The round's
+models no longer stand in it (stand probability 0.01 to 0.31, speed 0.84 to 0.90),
+which the route error does not show: in 8.8 % of the round's rows the student stood
+still where the teacher would move.
+
+0022 had moved the choice to the held-out seeds because the validation seeds' loss rose
+as DAgger data grew (its round 3 stopped at epoch 1). Each choice has failed once.
+
+- **A. The held-out seeds, as 0022 left it.** Six episodes a round; one state can fill
+  them, as here.
+- **B. The validation seeds, the held-out seeds reported; a best epoch under 5 stops
+  for a discussion before the checkpoint drives.**
+- **C. A fixed number of epochs.** Neither failure, but the number is a guess.
+- **D. The two sets summed.** Each failure halved, and a ratio to choose.
+
+**B.** 141,000 rows of the teacher's driving give a steady signal, as in round 0 (best
+epochs 19 to 29); DAgger's gain is in the training data, which every epoch uses. The
+bias towards the teacher's states is checked where it matters, by the development set's
+driving. 0022's failure, if it comes back, shows as an early epoch and is caught by the
+stop (`train.MIN_EPOCH`; the run exits with status 3). The held-out seeds stay out of
+training and are logged each epoch.

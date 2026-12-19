@@ -10,10 +10,10 @@ environment on the Mac, /opt/ml in the container).
 |---|---|
 | `features.py` | The input from observations: the terrain grid for the CNN, and a vector of the robot's motion now, 5 frames of the leader and members over 2 s, and 31 points of the leader's path from 5 m behind to 25 m ahead (`FeatureConfig`, saved with the model) |
 | `route_labels.py` | The output: a route as 15 points in the robot's frame, evenly along it from the robot to its end, and a speed limit; from a recorded route (`label_of`) and back to a route for the controller (`route_from`) |
-| `dataset.py` | `load` episodes into arrays, `split` them by seed, `held_out` the DAgger rounds' last seeds |
+| `dataset.py` | `load` episodes into arrays, `split` them by seed, `held_out` the DAgger rounds' last seeds (reported, not trained on) |
 | `conflicts.py` | `measure_conflicts`: how often alike observations come with labels far apart (ADR 0022) |
 | `model.py` | `Policy`: a CNN for the grid and an MLP over it and the vector, 31 outputs and a detached class for standing still (a hurdle model); sizes `half`, `default`, `double`; `save`, `load`, `act` |
-| `train.py` | Training on the Mac's GPU: Huber loss on standardized outputs of moving rows, the route's mean and the speed's counting one each, and the stand class's cross-entropy; Adam, early stopping; writes `<out>.pt` and `<out>.json` |
+| `train.py` | Training on the Mac's GPU: Huber loss on standardized outputs of moving rows, the route's mean and the speed's counting one each, and the stand class's cross-entropy; Adam, early stopping, the epoch chosen on the validation seeds (exit 3 if under 5); writes `<out>.pt` and `<out>.json` |
 | `student_node.py` | `student`: `/observation` to a route and a speed limit for the baseline's RPP controller, on the CPU; `oracle:=true` passes on the shadow teacher's route through the same 15 points; logs its latency |
 
 ```python

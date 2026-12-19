@@ -217,11 +217,12 @@ def split(data: Data, validation_seeds=VALIDATION_SEEDS) -> tuple[Data, Data]:
 
 
 def held_out(data: Data) -> tuple[Data, Data]:
-    """(train, selection): the DAgger rounds' last seeds (1000 r + 16), where the student
-    drove and the teacher labelled in shadow, set apart to choose the epoch. Validation
-    seeds 9000 to 9004 are the teacher's own driving; once the data is mostly the
-    student's, their loss rises while it learns to recover, and stops training early.
-    The selection is empty before any DAgger round."""
+    """(train, held out): the DAgger rounds' last seeds (1000 r + 16), where the student
+    drove and the teacher labelled in shadow, set apart and reported on the student's
+    own states. Under ADR 0022 they chose the epoch, the validation seeds' loss having
+    risen as DAgger data grew; under 0023 the validation seeds choose it, six held-out
+    episodes a round having followed one state (ADR 0023, note of 2026-12-19). Empty
+    before any DAgger round."""
     seed = data.seed
     selection = (seed >= 1000) & (seed < VALIDATION_SEEDS[0]) & (seed % 1000 == HELD_OUT)
     return data.subset(~selection), data.subset(selection)
