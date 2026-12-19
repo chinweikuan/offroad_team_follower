@@ -43,5 +43,6 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0020 | [Four-wheel steering for the simulation stand-in](0020-swerve-stand-in.md) | Accepted |
 | 0021 | [Relative thresholds: margins for non-inferiority](0021-relative-thresholds.md) | Accepted |
 | 0022 | [Imitation learning: behavior cloning, then DAgger with the teacher in shadow](0022-imitation-learning.md) | Superseded by 0023 |
-| 0023 | [The student plans: imitation at the rule program's output](0023-student-plans.md) | Accepted |
+| 0023 | [The student plans: imitation at the rule program's output](0023-student-plans.md) | Output superseded by 0025 |
 | 0024 | [Lockstep simulation: a fixed perception delay instead of a fast clock](0024-lockstep-simulation.md) | Accepted |
+| 0025 | [The student outputs its route as points](0025-student-route-points.md) | Accepted |

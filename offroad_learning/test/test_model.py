@@ -10,24 +10,29 @@ from offroad_learning.dataset import Data  # noqa: E402
 from offroad_learning.features import VELOCITY, FeatureConfig, vector_size  # noqa: E402
 from offroad_learning.model import (MAX_SPEED, SIZES, Policy, Size, act,  # noqa: E402
                                     load, parameter_count, save)
+from offroad_learning.route_labels import OUTPUTS, POINTS, ROUTE, SPEED  # noqa: E402
 from offroad_learning.train import Tensors, evaluate, train  # noqa: E402
 
 D = vector_size(FeatureConfig())
 
 
-def data(n=2048, seed=0, episodes=8, standing_label=0.0):
-    """The decision a fixed function of the input: ahead from the vector's third number,
-    the offset from a cell ahead on the left against one on the right, the speed from
-    the fourth number; standing where the third is below -1 (about 16%), its labels
-    `standing_label`."""
+def data(n=2048, seed=0, episodes=8, standing_label=np.nan):
+    """The route a fixed function of the input: its length from the vector's third
+    number, its bend from a cell ahead on the left against one on the right, the speed
+    from the fourth number; standing where the third is below -1 (about 16%), its route
+    `standing_label` (NaN, as recorded) and its speed 0."""
     rng = np.random.default_rng(seed)
     vector = rng.normal(size=(n, D)).astype(np.float32)
     grid = rng.random((n, 2, 16, 16)).astype(np.float16)
     stand = vector[:, 2] < -1.0
-    label = np.stack([4.0 + 2.0 * np.tanh(vector[:, 2]),
-                      1.5 * (grid[:, 0, 12, 4] - grid[:, 0, 12, 11]).astype(np.float32),
-                      0.6 + 0.3 * np.tanh(vector[:, 3])], axis=1).astype(np.float32)
-    label[stand] = standing_label
+    length = 4.0 + 2.0 * np.tanh(vector[:, 2])
+    bend = 1.5 * (grid[:, 0, 12, 4] - grid[:, 0, 12, 11]).astype(np.float32)
+    at = np.arange(1, POINTS + 1) / POINTS
+    label = np.empty((n, len(OUTPUTS)), dtype=np.float32)
+    label[:, ROUTE] = np.stack([length[:, None] * at, bend[:, None] * at ** 2],
+                               axis=2).reshape(n, -1)
+    label[:, SPEED] = 0.6 + 0.3 * np.tanh(vector[:, 3])
+    label[stand, ROUTE], label[stand, SPEED] = standing_label, 0.0
     episode = (np.arange(n) * episodes // n).astype(np.int32)
     return Data(grid, vector, label, episode, np.arange(n, dtype=np.int32),
                 [{'scenario': 'S1', 'seed': e} for e in range(episodes)],
@@ -50,14 +55,15 @@ def test_statistics_standardize_the_inputs_and_labels():
     model.set_statistics(d.vector, d.label[~d.stand])
     label = torch.as_tensor(d.label[~d.stand])
     standardized = model.standardize(label)
-    assert standardized.mean(0) == pytest.approx(torch.zeros(3), abs=1e-5)
-    assert standardized.std(0) == pytest.approx(torch.ones(3), abs=1e-3)
+    assert standardized.mean(0) == pytest.approx(torch.zeros(len(OUTPUTS)), abs=1e-4)
+    assert standardized.std(0) == pytest.approx(torch.ones(len(OUTPUTS)), abs=1e-3)
     assert model.label(standardized) == pytest.approx(label, abs=1e-5)
 
 
 def test_a_constant_input_keeps_a_spread_of_one():
     model = Policy(D)
-    model.set_statistics(np.zeros((10, D), dtype=np.float32), np.zeros((10, 3)))
+    model.set_statistics(np.zeros((10, D), dtype=np.float32),
+                         np.zeros((10, len(OUTPUTS))))
     assert (model.vector_std == 1).all() and (model.label_std == 1).all()
 
 
@@ -67,6 +73,8 @@ def test_training_learns_and_keeps_the_best_epoch():
                            log=lambda _: None)
     losses = [r['validation_loss'] for r in history]
     assert min(losses) < 0.5 * losses[0]
+    assert all(np.isfinite(losses))               # standing rows' NaN routes are not used
+    assert history[-1]['validation_route_m'] < history[0]['validation_route_m']
     best = evaluate(model, Tensors(test, 'cpu'))['loss']
     assert best == pytest.approx(min(losses), rel=1e-4)
 
@@ -97,7 +105,7 @@ def test_the_stand_class_leaves_the_decision_as_without_it():
         assert both(grid, vector)[0] == pytest.approx(alone(grid, vector)[0], abs=1e-5)
 
 
-def test_the_decision_learns_only_from_moving_rows():
+def test_the_route_and_speed_learn_only_from_moving_rows():
     common = {'epochs': 2, 'batch': 64, 'device': 'cpu', 'log': lambda _: None}
     zero, _ = train(*parts(data(n=1024)), Size(), **common)
     far, _ = train(*parts(data(n=1024, standing_label=100.0)), Size(), **common)
@@ -107,10 +115,33 @@ def test_the_decision_learns_only_from_moving_rows():
         assert far(grid, vector)[0] == pytest.approx(zero(grid, vector)[0], abs=1e-5)
 
 
+def test_the_loss_weighs_the_route_and_the_speed_as_one_each():
+    from offroad_learning.train import losses
+    model = Policy(D)
+    model.eval()
+    d = data(n=4)
+    grid, vector = torch.as_tensor(d.grid).float(), torch.as_tensor(d.vector)
+    with torch.no_grad():
+        output = model(grid, vector)[0]
+    moving = torch.zeros(4)
+    # Labels one standardized unit from the output in every coordinate (Huber 0.5), and
+    # the speed exact: the loss is the route's mean, 0.5 a row.
+    label = model.label(output + 1.0)
+    label[:, SPEED] = model.label(output)[:, SPEED]
+    with torch.no_grad():
+        route_only = losses(model, grid, vector, label, moving, 1.0)[0]
+    assert route_only.item() == pytest.approx(4 * 0.5, rel=1e-4)
+    label = model.label(output)
+    label[:, SPEED] = model.label(output + 1.0)[:, SPEED]
+    with torch.no_grad():
+        speed_only = losses(model, grid, vector, label, moving, 1.0)[0]
+    assert speed_only.item() == pytest.approx(4 * 0.5, rel=1e-4)
+
+
 def test_the_velocity_is_dropped_by_default():
     d = data(n=16)
     model = Policy(D)
-    model.set_statistics(d.vector, d.label)
+    model.set_statistics(d.vector, d.label[~d.stand])
     model.eval()
     grid, vector = d.grid[0].astype(np.float32), d.vector[0].copy()
     before = act(model, grid, vector)[0]
@@ -131,6 +162,7 @@ def test_a_checkpoint_gives_the_same_decisions(tmp_path):
         grid = d.grid[k].astype(np.float32)
         a, b = act(loaded, grid, d.vector[k]), act(model, grid, d.vector[k])
         assert a[0] == pytest.approx(b[0], abs=1e-6) and a[1] == pytest.approx(b[1])
+        assert a[2] == pytest.approx(b[2])
 
 
 def test_a_checkpoint_of_another_output_is_refused(tmp_path):
@@ -139,13 +171,13 @@ def test_a_checkpoint_of_another_output_is_refused(tmp_path):
         load(tmp_path / 'p.pt')
 
 
-def test_act_stands_or_keeps_the_speed_within_limits():
+def test_act_gives_the_points_and_stands_or_keeps_the_speed_within_limits():
     d = data(n=16)
     model = Policy(D)
-    model.set_statistics(d.vector, d.label)
+    model.set_statistics(d.vector, d.label[~d.stand])
     model.label_std.fill_(100.0)                  # outputs far beyond the limits
     model.eval()
     grid, vector = d.grid[0].astype(np.float32), d.vector[0]
-    decision, p = act(model, grid, vector, stand_threshold=1.0)
-    assert decision.shape == (3,) and 0.0 <= decision[2] <= MAX_SPEED and 0 < p < 1
-    assert act(model, grid, vector, stand_threshold=0.0)[0][2] == 0.0
+    points, speed, p = act(model, grid, vector, stand_threshold=1.0)
+    assert points.shape == (POINTS, 2) and 0.0 <= speed <= MAX_SPEED and 0 < p < 1
+    assert act(model, grid, vector, stand_threshold=0.0)[1] == 0.0

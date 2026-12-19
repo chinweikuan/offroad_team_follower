@@ -1,7 +1,7 @@
 # offroad_learning
 
-The student (ADR 0022): recorded episodes turned into the network's input and the
-teacher's commands as labels, the network and its training, and the node that drives
+The student (ADR 0023 and 0025): recorded episodes turned into the network's input and
+the teacher's route as labels, the network and its training, and the node that drives
 with it. The data part is plain numpy, no ROS, so that training runs on the Mac with the
 same code the node uses in the container; the network needs PyTorch (the offroad_ml
 environment on the Mac, /opt/ml in the container).
@@ -9,18 +9,20 @@ environment on the Mac, /opt/ml in the container).
 | Part | Use |
 |---|---|
 | `features.py` | The input from observations: the terrain grid for the CNN, and a vector of the robot's motion now, 5 frames of the leader and members over 2 s, and 31 points of the leader's path from 5 m behind to 25 m ahead (`FeatureConfig`, saved with the model) |
-| `dataset.py` | `load` episodes into arrays, `split` them by seed, `scale` labels and `to_command` |
-| `conflicts.py` | `measure_conflicts`: how often alike observations come with commands far apart |
-| `model.py` | `Policy`: a CNN for the grid and an MLP over it and the vector; sizes `half`, `default` (159 378 parameters), `double`; optionally a stop head; `save`, `load`, `act` |
-| `train.py` | Training on the Mac's GPU: Huber loss on standardized labels, Adam, early stopping; the epoch chosen on the DAgger rounds' held-out seeds (1000 r + 16), else on seeds 9000 to 9004; writes `<out>.pt` and `<out>.json` |
-| `student_node.py` | `student`: `/observation` to `/cmd_vel_raw` with a checkpoint, on the CPU; a linear command under `stop_below` (0.05 m/s) is sent as 0; logs its latency |
+| `route_labels.py` | The output: a route as 15 points in the robot's frame, evenly along it from the robot to its end, and a speed limit; from a recorded route (`label_of`) and back to a route for the controller (`route_from`) |
+| `dataset.py` | `load` episodes into arrays, `split` them by seed, `held_out` the DAgger rounds' last seeds |
+| `conflicts.py` | `measure_conflicts`: how often alike observations come with labels far apart (ADR 0022) |
+| `model.py` | `Policy`: a CNN for the grid and an MLP over it and the vector, 31 outputs and a detached class for standing still (a hurdle model); sizes `half`, `default`, `double`; `save`, `load`, `act` |
+| `train.py` | Training on the Mac's GPU: Huber loss on standardized outputs of moving rows, the route's mean and the speed's counting one each, and the stand class's cross-entropy; Adam, early stopping; writes `<out>.pt` and `<out>.json` |
+| `student_node.py` | `student`: `/observation` to a route and a speed limit for the baseline's RPP controller, on the CPU; `oracle:=true` passes on the shadow teacher's route through the same 15 points; logs its latency |
 
 ```python
 from offroad_learning.dataset import FeatureConfig, load, split
 
 data = load(['/data/bc'], FeatureConfig())
-train, validation = split(data)       # validation: seeds 9000 to 9004
-train.grid, train.vector, train.label # (N, 2, 16, 16) float16, (N, 151), (N, 2)
+train, validation = split(data)       # validation: seeds 9000 to 9999
+train.grid, train.vector, train.label # (N, 2, 16, 16) float16, (N, 151), (N, 31)
+train.stand                           # (N,) bool: the teacher stands still
 ```
 
 ```bash
@@ -28,27 +30,31 @@ ros2 run offroad_learning measure_conflicts /data/bc
 
 # on the Mac, in offroad_ml
 PYTHONPATH=offroad_learning python -m offroad_learning.train \
-    ~/Developer/offroad_data/bc_* --out runs/bc_mask --mask-velocity 0.5
+    ~/Developer/offroad_data/stage4/s4_bc --out runs/bc_s0 --seed 0
 
 # in the container: the student drives, the teacher labels in shadow (a DAgger round)
 ros2 run offroad_episode run_episodes --scenarios S1 S2 S3 S4 S5 S6 --seeds 1000-1016 \
     --out /tmp/dagger_r1 --method student \
-    --launch-args model:=/tmp/models/bc_mask.pt teacher_shadow:=true
+    --launch-args model:=/tmp/models/bc_s0.pt teacher_shadow:=true lockstep:=true
 ```
 
 A DAgger round is a batch like this one; the next round trains on all the directories so
-far, the teacher's and the student's: `dataset.load` takes the teacher's shadow command
-as the label wherever the student drove.
+far, the teacher's and the student's: `dataset.load` takes the shadow teacher's route as
+the label wherever the student drove.
 
-Each row after the warm-up is an example. Its label is the teacher's command in the
-same row, clipped to -0.5 to 1.0 m/s and -1.5 to 1.5 rad/s and scaled to -1 to 1: the
-teacher's shadow command when it ran beside another method, or its own command before
-the safety filter when it drove. Rows without a label or the leader's path, and rows
-whose frames span more than 10% off 2 s, are left out and counted.
+Each row after the warm-up is an example. Its label is the teacher's route nearest in
+time (in lockstep, the row's own), put in the robot's frame of the row and taken at 15
+points, and the speed limit of the same decision; where the teacher stands still, the
+points are empty and the class says stand. Rows without a label or the leader's path,
+whose frames span more than 10% off 2 s, or whose moving route is under 0.25 m, are left
+out and counted.
 
 Seeds 100000 and up and scenarios S7 and S8 belong to the evaluation and are refused.
 
-## Limits
+## Limits of ADR 0022
+
+Found with the student of ADR 0022, which output velocity commands; what they teach is
+kept in ADR 0023.
 
 - The label is the command in the same row, not the next. The teacher computes at 20 Hz
   from its own inputs, so the latest command when an observation arrives is the nearest

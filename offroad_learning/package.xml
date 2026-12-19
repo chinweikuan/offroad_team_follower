@@ -17,7 +17,6 @@
   <exec_depend>offroad_lockstep</exec_depend>
   <exec_depend>offroad_msgs</exec_depend>
   <exec_depend>offroad_observation</exec_depend>
-  <exec_depend>offroad_follower</exec_depend>
 
   <!-- The tests check the layout and constants against their sources. -->
   <test_depend>python3-pytest</test_depend>

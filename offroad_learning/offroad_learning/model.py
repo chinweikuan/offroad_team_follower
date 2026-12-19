@@ -1,19 +1,21 @@
-"""Policy 1's network (ADR 0023): a small CNN for the terrain grid and an MLP over it and
-the rest of the input, outputting the rule program's decision (plan_labels.py). Needs
-PyTorch; the rest of the package does not.
+"""Policy 1's network (ADR 0023 and 0025): a small CNN for the terrain grid and an MLP over
+it and the rest of the input, outputting the teacher's route as 15 points and its speed
+limit (route_labels.py). Needs PyTorch; the rest of the package does not.
 
     grid (2, 16, 16) -> conv 3x3 stride 2 -> conv 3x3 stride 2 -> (c2, 4, 4) -> linear
         -> `embed` numbers
-    [vector standardized, embed] -> MLP -> hidden -> 3: ahead, offset, speed, standardized
+    [vector standardized, embed] -> MLP -> hidden -> 31: x1, y1 ... x15, y15, speed,
+                                                        standardized
                                             hidden, detached -> 1: the logit of standing
 
 The CNN keeps the cells' places (no pooling to one value): where a steep edge is matters
 as much as that there is one. Each output is standardized by its own mean and spread on
-the training set's moving rows, so that the offset, mostly 0, counts as much as the rest.
+the training set's moving rows, so that the points near the robot, close together,
+count as much as the far ones.
 The statistics of the inputs and the outputs are kept in the network, so a saved
 checkpoint is all the policy node needs.
 
-A hurdle model (ADR 0023): the teacher stands still and walks in like states, and a
+A hurdle model (ADR 0023, kept by 0025): the teacher stands still and walks in like states, and a
 regression of both averages them into a crawl. A class learns standing still, and the
 regression only the moving rows, what to do when moving. The class is a linear layer on
 the last hidden layer whose gradient stops there: trained with a shared gradient it made
@@ -32,7 +34,7 @@ import torch
 from torch import nn
 
 from offroad_learning.features import SIZE, VELOCITY, FeatureConfig, vector_size
-from offroad_learning.plan_labels import OUTPUTS
+from offroad_learning.route_labels import OUTPUTS, POINTS, ROUTE, SPEED
 
 MAX_SPEED = 1.0   # m/s, the stand-in's top speed (offroad_control's rpp.yaml)
 
@@ -87,7 +89,7 @@ class Policy(nn.Module):
                                                                         1.0)))
 
     def forward(self, grid: torch.Tensor, vector: torch.Tensor):
-        """(decision (B, 3) standardized, stand logit (B,)) from grid (B, 2, 16, 16) and
+        """(output (B, 31) standardized, stand logit (B,)) from grid (B, 2, 16, 16) and
         vector (B, D)."""
         vector = (vector - self.vector_mean) / self.vector_std
         vector = vector.masked_fill(self.dropped, 0.0)
@@ -98,7 +100,7 @@ class Policy(nn.Module):
         return (label - self.label_mean) / self.label_std
 
     def label(self, output: torch.Tensor) -> torch.Tensor:
-        """The decision in metres and m/s of a standardized output."""
+        """The output in metres and m/s of a standardized one."""
         return output * self.label_std + self.label_mean
 
 
@@ -116,7 +118,8 @@ def load(path, device: str = 'cpu') -> tuple[Policy, FeatureConfig, dict]:
     """(policy in eval mode, its FeatureConfig, the checkpoint's other entries)."""
     saved = torch.load(path, map_location=device, weights_only=False)
     if tuple(saved.get('outputs', ())) != OUTPUTS:
-        raise ValueError(f'{path}: not a checkpoint of the decision {OUTPUTS} (ADR 0023)')
+        raise ValueError(f'{path}: not a checkpoint of 15 route points and a speed '
+                         '(ADR 0025)')
     size = Size(**{k: tuple(v) if isinstance(v, list) else v
                    for k, v in saved['size'].items()})
     config = FeatureConfig.from_dict(saved['config'])
@@ -131,15 +134,14 @@ def load(path, device: str = 'cpu') -> tuple[Policy, FeatureConfig, dict]:
 
 @torch.no_grad()
 def act(model: Policy, grid: np.ndarray, vector: np.ndarray,
-        stand_threshold: float = 0.5) -> tuple[np.ndarray, float]:
-    """((ahead m, offset m, speed m/s), the probability of standing) for one input, as
-    features.features() gives it. The speed is within 0 and MAX_SPEED, and 0 when the
-    probability is over stand_threshold."""
+        stand_threshold: float = 0.5) -> tuple[np.ndarray, float, float]:
+    """(the route's points (15, 2) in m in the robot's frame, the speed limit in m/s, the
+    probability of standing) for one input, as features.features() gives it. The speed is
+    within 0 and MAX_SPEED, and 0 when the probability is over stand_threshold."""
     device = model.label_mean.device
     output, logit = model(torch.as_tensor(grid, dtype=torch.float32, device=device)[None],
                           torch.as_tensor(vector, dtype=torch.float32, device=device)[None])
-    decision = model.label(output)[0].cpu().numpy().astype(float)
+    out = model.label(output)[0].cpu().numpy().astype(float)
     stand = float(torch.sigmoid(logit)[0])
-    speed = float(np.clip(decision[2], 0.0, MAX_SPEED))
-    decision[2] = 0.0 if stand > stand_threshold else speed
-    return decision, stand
+    speed = 0.0 if stand > stand_threshold else float(np.clip(out[SPEED], 0.0, MAX_SPEED))
+    return out[ROUTE].reshape(POINTS, 2), speed, stand

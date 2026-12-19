@@ -13,17 +13,17 @@ at 0.6 m/s, to check the terrain), or the rule program with Nav2's RPP or MPPI
 controller on true inputs but the map from point clouds (rules_rpp, rules_mppi; ADR 0018,
 phase 2.c), on the teacher's, true inputs and the terrain map from the DEM (teacher_rpp,
 teacher_mppi; phase 2.e), on the baseline's (baseline_rpp, baseline_mppi; phase 2.d), or
-Policy 1, the network in the checkpoint `model` (student; ADR 0023, phase 3): it decides
-as the rule program does, and the baseline's RPP controller, on the map from point
-clouds, drives. With oracle:=true and teacher_shadow:=true the student node passes on
-the shadow teacher's decisions instead, through the same conversion (ADR 0023's
-interface check).
+Policy 1, the network in the checkpoint `model` (student; ADR 0023 and 0025, phase 3):
+it outputs a route as 15 points and a speed limit, and the baseline's RPP controller, on
+the map from point clouds, drives. With oracle:=true and teacher_shadow:=true the
+student node passes on the shadow teacher's route instead, through the same 15 points
+(ADR 0025's interface check).
 
 lockstep:=true (ADR 0024) starts Gazebo paused and the lockstep coordinator
 (offroad_lockstep), which steps it 0.05 s at a time and ticks the nodes, each of which
 works on the ticks instead of its timer; the rule program's methods and the student.
 The student with oracle:=true is not repeatable in lockstep: it reads the shadow
-teacher's decision of the same stage, which may come before or after its own.
+teacher's route of the same stage, which may come before or after its own.
 
 teacher_shadow:=true runs the teacher in shadow mode beside any method (ADR 0018): its
 rule program and RPP controller in the teacher namespace, on true inputs and the terrain
@@ -78,9 +78,7 @@ def launch_setup(context):
             Node(package='offroad_follower', executable='follower', output='screen',
                  namespace=namespace,
                  parameters=[{'use_sim_time': True, 'terrain': terrain, 'inputs': inputs,
-                              'memory_time': float(arg('memory_time')),
-                              'smooth_route': float(arg('smooth_route'))
-                              if inputs == 'baseline' else 0.0}]),
+                              'memory_time': float(arg('memory_time'))}]),
             include('offroad_control', 'controller.launch.py', {
                 'controller': controller, 'grid_map_topic': grid_map_topic,
                 'namespace': namespace, 'cmd_vel_topic': cmd_vel_topic}),
@@ -106,11 +104,7 @@ def launch_setup(context):
     methods['student'] = [
         Node(package='offroad_learning', executable='student', output='screen',
              prefix=ML_PYTHON, parameters=[{'use_sim_time': True, 'model': arg('model'),
-                                            'oracle': oracle,
-                                            # EXPERIMENT (2026-12-15): other conversions
-                                            'oracle_on_own_path':
-                                                arg('oracle_on_own_path') == 'true',
-                                            'oracle_route': arg('oracle_route') == 'true'}]),
+                                            'oracle': oracle}]),
         include('offroad_control', 'controller.launch.py', {
             'controller': 'rpp', 'grid_map_topic': '/terrain/grid_map', 'namespace': '',
             'cmd_vel_topic': '/cmd_vel_raw'})]
@@ -197,12 +191,9 @@ def generate_launch_description():
                               description='s the baseline remembers people out of sight'),
         DeclareLaunchArgument('model', default_value='',
                               description="method student: the policy's checkpoint (.pt)"),
-        DeclareLaunchArgument('oracle_on_own_path', default_value='false'),
-        DeclareLaunchArgument('oracle_route', default_value='false'),
-        DeclareLaunchArgument('smooth_route', default_value='0.0'),
         DeclareLaunchArgument('oracle', default_value='false',
                               description="method student: pass on the shadow teacher's "
-                                          'decisions instead of the network'),
+                                          'routes instead of the network'),
         DeclareLaunchArgument('teacher_shadow', default_value='false',
                               description='true runs the teacher in shadow mode'),
         DeclareLaunchArgument('real_time_factor', default_value='0',
