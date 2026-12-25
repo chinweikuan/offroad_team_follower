@@ -27,6 +27,7 @@ Values keep their units (m, m/s, rad); normalizing is left to training.
 """
 
 from dataclasses import asdict, dataclass
+import itertools
 
 import numpy as np
 
@@ -76,6 +77,25 @@ class FeatureConfig:
 def vector_size(config: FeatureConfig, members: int = MEMBERS) -> int:
     """D: 4 + 5 x 17 + 31 x 2 = 151 with the defaults and three members."""
     return SELF + config.frames * frame_size(members) + 2 * len(config.path_offsets())
+
+
+def member_orders(config: FeatureConfig, members: int = MEMBERS) -> np.ndarray:
+    """(members!, D): the vector's columns for every order of the member slots, the same
+    order in every frame; row 0 is the vector as it is. vector[:, orders[k]] is the
+    vector with its members reordered. The slots carry no meaning (they go by member id,
+    and an episode draws the ids' places in the file at random), so a reordered vector
+    has the same label (ADR 0025, note of 2026-12-24)."""
+    base = np.arange(vector_size(config, members))
+    rows = []
+    for order in itertools.permutations(range(members)):
+        columns = base.copy()
+        for frame in range(config.frames):
+            start = SELF + frame * frame_size(members) + LEADER
+            for slot, source in enumerate(order):
+                columns[start + MEMBER * slot:start + MEMBER * (slot + 1)] = \
+                    base[start + MEMBER * source:start + MEMBER * (source + 1)]
+        rows.append(columns)
+    return np.stack(rows)
 
 
 def members_of(observations: np.ndarray) -> int:

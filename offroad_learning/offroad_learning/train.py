@@ -20,7 +20,9 @@ A hurdle model (model.py). The loss is the Huber loss on the standardized output
 rows where the teacher moves: its mean over the route's 30 coordinates plus the speed
 limit's, so that the route and the speed count as one each (ADR 0025); with
 --route-floor, the route's by 1 / max(its length, the floor), over that weight's training
-mean (ADR 0025, note of 2026-12-24); plus the binary
+mean (ADR 0025, note of 2026-12-24); with --shuffle-members, each example's member slots
+in a random order, the same in every frame, as the slots carry no meaning (the input's
+standardization then alike for every slot; same note); plus the binary
 cross-entropy of standing still on every row, weighted by `stand_weight`; the class's
 gradient stops at its layer, so it does not change the rest. The epoch is chosen on the
 decision's loss alone: chosen on the sum under ADR 0022, a class that overfit in an epoch
@@ -48,7 +50,7 @@ import torch
 from torch import nn
 
 from offroad_learning.dataset import Data, held_out, load, split
-from offroad_learning.features import FeatureConfig, vector_size
+from offroad_learning.features import FeatureConfig, member_orders, vector_size
 from offroad_learning.model import SIZES, Policy, Size, parameter_count, route_length, save
 from offroad_learning.route_labels import POINTS, ROUTE, SPEED
 
@@ -168,22 +170,27 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
           batch: int = 1024, lr: float = 1e-3, patience: int = 5, delta: float = 1.0,
           device: str | None = None, seed: int = 0, drop_velocity: bool = True,
           stand_weight: float = 1.0, held_out_data: Data | None = None, last: bool = False,
-          route_floor: float = 0.0, log=print):
+          route_floor: float = 0.0, shuffle_members: bool = False, log=print):
     """(model with the best epoch's weights, history: one dict per epoch). The epoch is
     chosen on validation_data's decision loss; held_out_data is only measured, as
     `held_out_*`. With `last`, every epoch runs and the last one's weights are kept.
-    route_floor > 0 weights each route's loss by its length (model.py)."""
+    route_floor > 0 weights each route's loss by its length (model.py). shuffle_members
+    gives every example its members in a random order (features.member_orders)."""
     device = device or device_default()
     torch.manual_seed(seed)
     model = Policy(vector_size(train_data.config), size, drop_velocity)
+    orders = member_orders(train_data.config) if shuffle_members else None
     model.set_statistics(train_data.vector, train_data.label[~train_data.stand],
-                         route_floor)
+                         route_floor, orders)
     model.to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     training, validation = Tensors(train_data, device), Tensors(validation_data, device)
     other = (Tensors(held_out_data, device)
              if held_out_data is not None and len(held_out_data) else None)
     generator = torch.Generator(device='cpu').manual_seed(seed)
+    if orders is not None:   # its own generator: the batches are as without it
+        shuffler = torch.Generator(device='cpu').manual_seed(seed)
+        orders = torch.as_tensor(orders, device=device)
     best, best_loss, waited, history = None, float('inf'), 0, []
     for epoch in range(1, epochs + 1):
         start = time.perf_counter()
@@ -193,6 +200,9 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
         for i in range(0, len(training), batch):
             index = order[i:i + batch]
             grid, vector, label, stand = training.batch(index)
+            if orders is not None:
+                pick = torch.randint(len(orders), (len(index),), generator=shuffler)
+                vector = vector.gather(1, orders[pick.to(device)])
             decision, standing, _, _ = losses(model, grid, vector, label, stand, delta)
             loss = (decision + stand_weight * standing) / len(index)
             optimizer.zero_grad()
@@ -255,6 +265,9 @@ def main(argv=None):
     parser.add_argument('--route-floor', type=float, default=0.0,
                         help="weight each route's loss by 1 / max(its length, this) in m; "
                              '0 for none (ADR 0025, note of 2026-12-24)')
+    parser.add_argument('--shuffle-members', action='store_true',
+                        help="give every example its members' slots in a random order "
+                             '(ADR 0025, note of 2026-12-24)')
     args = parser.parse_args(argv)
 
     config = FeatureConfig()
@@ -274,7 +287,7 @@ def main(argv=None):
     model, history = train(train_data, validation_data, size, args.epochs, args.batch,
                            args.lr, args.patience, args.delta, args.device, args.seed,
                            not args.keep_velocity, args.stand_weight, held_out_data,
-                           args.last, args.route_floor)
+                           args.last, args.route_floor, args.shuffle_members)
     best = history[-1] if args.last else min(history, key=lambda r: r['validation_loss'])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     save(args.out.with_suffix('.pt'), model.cpu(), size, config,

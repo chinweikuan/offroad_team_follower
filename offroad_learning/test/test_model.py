@@ -7,7 +7,8 @@ import pytest
 torch = pytest.importorskip('torch')
 
 from offroad_learning.dataset import Data  # noqa: E402
-from offroad_learning.features import VELOCITY, FeatureConfig, vector_size  # noqa: E402
+from offroad_learning.features import (VELOCITY, FeatureConfig, member_orders,  # noqa: E402
+                                       vector_size)
 from offroad_learning.model import (MAX_SPEED, SIZES, Policy, Size, act,  # noqa: E402
                                     load, parameter_count, route_length, save)
 from offroad_learning.route_labels import OUTPUTS, POINTS, ROUTE, SPEED  # noqa: E402
@@ -66,6 +67,41 @@ def test_a_constant_input_keeps_a_spread_of_one():
     model.set_statistics(np.zeros((10, D), dtype=np.float32),
                          np.zeros((10, len(OUTPUTS))))
     assert (model.vector_std == 1).all() and (model.label_std == 1).all()
+
+
+def test_shuffled_statistics_are_those_of_every_order_alike():
+    d = data(n=512)
+    d.vector[:, 6:11] += 3.0                     # one member's slot unlike the others
+    orders = member_orders(FeatureConfig())
+    model = Policy(D)
+    model.set_statistics(d.vector, d.label[~d.stand], orders=orders)
+    every = np.concatenate([d.vector[:, columns] for columns in orders]).astype(np.float64)
+    assert model.vector_mean.numpy() == pytest.approx(every.mean(0), abs=1e-6)
+    assert model.vector_std.numpy() == pytest.approx(every.std(0), rel=1e-6)
+    slots = model.vector_mean.numpy()[6:21].reshape(3, 5)
+    assert slots[0] == pytest.approx(slots[1]) and slots[1] == pytest.approx(slots[2])
+
+
+def test_shuffling_gives_each_example_its_members_in_some_order(monkeypatch):
+    import offroad_learning.train as T
+    fit, test = parts(data(n=256))
+    seen, original = [], T.losses
+
+    def spy(model, grid, vector, label, stand, delta):
+        seen.append(vector.clone())
+        return original(model, grid, vector, label, stand, delta)
+
+    monkeypatch.setattr(T, 'losses', spy)
+    common = {'epochs': 1, 'batch': 64, 'device': 'cpu', 'last': True, 'log': lambda _: None}
+    T.train(fit, test, Size(), **common)
+    plain = torch.cat(seen)
+    seen.clear()
+    T.train(fit, test, Size(), shuffle_members=True, **common)
+    shuffled = torch.cat(seen)
+    orders = torch.as_tensor(member_orders(FeatureConfig()))
+    picked = [next(k for k in range(6) if torch.equal(s, p[orders[k]]))
+              for s, p in zip(shuffled, plain)]        # the batches are as without it
+    assert len(set(picked)) == 6
 
 
 def test_training_learns_and_keeps_the_best_epoch():

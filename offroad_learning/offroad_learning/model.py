@@ -95,13 +95,22 @@ class Policy(nn.Module):
         self.floor = 0.0   # route_floor as a number, read per batch without a device sync
 
     def set_statistics(self, vector: np.ndarray, label: np.ndarray,
-                       route_floor: float = 0.0) -> None:
+                       route_floor: float = 0.0, orders: np.ndarray | None = None) -> None:
         """From the training set: the inputs' means and spreads, and the labels' (of the
         moving rows); a spread near zero (a member never seen) counts as 1. With a
-        route_floor in m, the mean of the route weights it gives the labels."""
+        route_floor in m, the mean of the route weights it gives the labels. With
+        `orders` (features.member_orders), the inputs' are those of the set with its
+        members in every order alike, as training shuffles them: each slot the same."""
         for name, x in (('vector', vector), ('label', label)):
             x = np.asarray(x, dtype=np.float64)
             std = x.std(axis=0)
+            if name == 'vector' and orders is not None:
+                mean, square = x.mean(axis=0), std ** 2 + x.mean(axis=0) ** 2
+                pooled = mean[orders].mean(axis=0)
+                std = np.sqrt(np.maximum(square[orders].mean(axis=0) - pooled ** 2, 0.0))
+                self.vector_mean.copy_(torch.as_tensor(pooled))
+                self.vector_std.copy_(torch.as_tensor(np.where(std > 1e-6, std, 1.0)))
+                continue
             getattr(self, f'{name}_mean').copy_(torch.as_tensor(x.mean(axis=0)))
             getattr(self, f'{name}_std').copy_(torch.as_tensor(np.where(std > 1e-6, std,
                                                                         1.0)))

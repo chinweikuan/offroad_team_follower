@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from offroad_learning.features import (FeatureConfig, episode_features, features,
-                                       frame_rows, grid, observation_length,
-                                       path_points, vector_size)
+                                       frame_rows, grid, member_orders,
+                                       observation_length, path_points, vector_size)
 
 CONFIG = FeatureConfig()
 
@@ -115,3 +115,18 @@ def test_only_the_rows_asked_for():
 def test_another_layout_is_refused():
     with pytest.raises(ValueError, match='not version 2'):
         grid(np.zeros(533 + 3, dtype=np.float32))
+
+
+def test_member_orders_are_the_vectors_of_the_members_reordered():
+    obs, paths, lengths = recording()
+    vectors, _ = episode_features(obs, paths, lengths, CONFIG)
+    orders = member_orders(CONFIG)
+    assert orders.shape == (6, vector_size(CONFIG))
+    assert (orders[0] == np.arange(vector_size(CONFIG))).all()
+    for columns, order in zip(orders, [(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0),
+                                       (2, 0, 1), (2, 1, 0)]):
+        slots = obs[:, 6:21].reshape(len(obs), 3, 5)       # the members, after self, leader
+        moved = obs.copy()
+        moved[:, 6:21] = slots[:, list(order)].reshape(len(obs), 15)
+        reordered, _ = episode_features(moved, paths, lengths, CONFIG)
+        assert reordered == pytest.approx(vectors[:, columns])
