@@ -55,6 +55,10 @@ REPORT_EVERY = 400      # steps (20 s of simulated time)
 RESEND_EVERY = 1.0      # s of real time, the robot's transform while waiting
 
 
+def seconds(ns) -> str:
+    return 'none' if ns is None else f'{ns * 1e-9:.2f} s'
+
+
 def nanoseconds(stamp) -> int:
     return Time.from_msg(stamp).nanoseconds
 
@@ -72,6 +76,7 @@ class Coordinator(Node):
 
         self.clock_ns = None
         self.odom_ns = None
+        self.step_reply = None
         self.ready = set()
         self.done = defaultdict(set)   # stamp ns -> node names
         self.acks = 0                  # commands Gazebo's drive has acknowledged
@@ -109,14 +114,16 @@ class Coordinator(Node):
 
     # Waiting.
 
-    def wait_until(self, condition, what: str) -> float:
-        """Spins until condition() holds; the real time it took."""
+    def wait_until(self, condition, what) -> float:
+        """Spins until condition() holds; the real time it took. `what` names it in the
+        warnings: a string, or a function giving one when the warning is written."""
         start = last_warning = time.monotonic()
         while not condition():
             rclpy.spin_once(self, timeout_sec=0.05)
             if time.monotonic() - last_warning > WARN_AFTER:
                 last_warning = time.monotonic()
-                self.get_logger().warn(f'still waiting for {what}')
+                said = what() if callable(what) else what
+                self.get_logger().warn(f'still waiting for {said}')
         return time.monotonic() - start
 
     def has_robot(self) -> bool:
@@ -128,8 +135,9 @@ class Coordinator(Node):
         request = WorldControl()
         request.pause = True
         request.multi_step = PHYSICS_STEPS
-        ok, _ = self.gz.request(f'/world/{self.world}/control', request, WorldControl,
-                                Boolean, 2000)
+        ok, reply = self.gz.request(f'/world/{self.world}/control', request, WorldControl,
+                                    Boolean, 2000)
+        self.step_reply = reply.data if ok else None   # only reported (ADR 0024, known issue)
         if not ok:
             raise RuntimeError('the world control service did not answer')
 
@@ -172,7 +180,9 @@ class Coordinator(Node):
         self.step()
         self.wait_until(lambda: self.clock_ns is not None and self.clock_ns >= target
                         and self.odom_ns is not None and self.odom_ns >= odom,
-                        f'the clock at {target * 1e-9:.2f} s')
+                        lambda: f'the clock at {target * 1e-9:.2f} s (clock '
+                        f'{seconds(self.clock_ns)}, odometry {seconds(self.odom_ns)} of '
+                        f'{odom * 1e-9:.2f} s, the step request answered {self.step_reply})')
         self.waited['gazebo'] += time.monotonic() - t
         return step + 1
 
