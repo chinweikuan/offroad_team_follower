@@ -11,7 +11,7 @@ from offroad_learning.features import VELOCITY, FeatureConfig, vector_size  # no
 from offroad_learning.model import (MAX_SPEED, SIZES, Policy, Size, act,  # noqa: E402
                                     load, parameter_count, save)
 from offroad_learning.route_labels import OUTPUTS, POINTS, ROUTE, SPEED  # noqa: E402
-from offroad_learning.train import Tensors, evaluate, train  # noqa: E402
+from offroad_learning.train import Tensors, evaluate, losses, train  # noqa: E402
 
 D = vector_size(FeatureConfig())
 
@@ -124,6 +124,21 @@ def test_the_stand_class_leaves_the_decision_as_without_it():
         assert both(grid, vector)[0] == pytest.approx(alone(grid, vector)[0], abs=1e-5)
 
 
+@pytest.mark.parametrize('device', ['cpu', 'mps'])
+def test_a_batch_of_stands_only_trains_the_stand_class_alone(device):
+    if device == 'mps' and not torch.backends.mps.is_available():
+        pytest.skip('no MPS')
+    d = data(n=64)
+    model = Policy(D, Size(), True)
+    model.set_statistics(d.vector, d.label[~d.stand])
+    model.to(device)
+    i = int(np.argmax(d.stand))   # one standing row, as an epoch's last batch can be
+    grid, vector, label, stand = Tensors(d, device).batch(torch.arange(i, i + 1))
+    decision, standing, _, _ = losses(model, grid, vector, label, stand, 1.0)
+    (decision + standing).backward()
+    assert decision.item() == 0.0 and np.isfinite(standing.item())
+
+
 def test_the_route_and_speed_learn_only_from_moving_rows():
     common = {'epochs': 2, 'batch': 64, 'device': 'cpu', 'log': lambda _: None}
     zero, _ = train(*parts(data(n=1024)), Size(), **common)
@@ -135,7 +150,6 @@ def test_the_route_and_speed_learn_only_from_moving_rows():
 
 
 def test_the_loss_weighs_the_route_and_the_speed_as_one_each():
-    from offroad_learning.train import losses
     model = Policy(D)
     model.eval()
     d = data(n=4)

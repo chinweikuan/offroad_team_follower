@@ -79,9 +79,12 @@ def losses(model: Policy, grid, vector, label, stand, delta: float):
     over rows; the outputs; the logits)."""
     output, logit = model(grid, vector)
     moving = stand < 0.5
-    huber = nn.functional.huber_loss(output[moving], model.standardize(label[moving]),
-                                     delta=delta, reduction='none')
-    decision = (huber[:, ROUTE].mean(dim=1) + huber[:, SPEED]).sum()
+    if moving.any():
+        huber = nn.functional.huber_loss(output[moving], model.standardize(label[moving]),
+                                         delta=delta, reduction='none')
+        decision = (huber[:, ROUTE].mean(dim=1) + huber[:, SPEED]).sum()
+    else:   # a batch of stands only (the last can be one row): on MPS the loss of none fails
+        decision = output.sum() * 0.0
     standing = nn.functional.binary_cross_entropy_with_logits(logit, stand, reduction='sum')
     return decision, standing, output, logit
 
