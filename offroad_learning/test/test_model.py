@@ -97,6 +97,15 @@ def test_early_stopping():
     assert len(history) == best + 1 + 2
 
 
+def test_last_runs_every_epoch_and_keeps_the_last():
+    fit, test = parts(data(n=512))
+    model, history = train(fit, test, Size(), epochs=8, batch=64, lr=0.05, patience=1,
+                           last=True, device='cpu', log=lambda _: None)
+    assert len(history) == 8
+    assert evaluate(model, Tensors(test, 'cpu'))['loss'] == pytest.approx(
+        history[-1]['validation_loss'])
+
+
 def test_the_stand_class_learns_the_stands():
     fit, test = parts(data(n=4096))
     _, history = train(fit, test, Size(), epochs=10, batch=64, device='cpu',

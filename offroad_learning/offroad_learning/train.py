@@ -13,6 +13,8 @@ episodes a round, they followed one state too closely to choose (ADR 0023, note 
 2026-12-19). A best epoch under MIN_EPOCH is a sign of ADR 0022's problem, the teacher's
 states drifting from the data's as DAgger data grows: the checkpoint is saved, and the
 run exits with status 3 for the choice to be discussed before the checkpoint drives.
+With --last, no epoch is chosen: all the epochs run and the last is kept, the validation
+seeds only reported (ADR 0023, note of 2026-12-20: DAgger is run both ways to compare).
 
 A hurdle model (model.py). The loss is the Huber loss on the standardized output, on the
 rows where the teacher moves: its mean over the route's 30 coordinates plus the speed
@@ -121,10 +123,11 @@ def evaluate(model: Policy, tensors: Tensors, delta: float = 1.0,
 def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
           batch: int = 1024, lr: float = 1e-3, patience: int = 5, delta: float = 1.0,
           device: str | None = None, seed: int = 0, drop_velocity: bool = True,
-          stand_weight: float = 1.0, held_out_data: Data | None = None, log=print):
+          stand_weight: float = 1.0, held_out_data: Data | None = None, last: bool = False,
+          log=print):
     """(model with the best epoch's weights, history: one dict per epoch). The epoch is
     chosen on validation_data's decision loss; held_out_data is only measured, as
-    `held_out_*`."""
+    `held_out_*`. With `last`, every epoch runs and the last one's weights are kept."""
     device = device or device_default()
     torch.manual_seed(seed)
     model = Policy(vector_size(train_data.config), size, drop_velocity)
@@ -169,6 +172,8 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
                f'{row["held_out_route_m"]:.2f} m, recall '
                f'{row["held_out_stand_recall"]:.2f})' if other is not None else '')
             + f', {row["seconds"]:.1f} s')
+        if last:
+            continue
         if row['validation_loss'] < best_loss:
             best, best_loss, waited = copy.deepcopy(model.state_dict()), \
                 row['validation_loss'], 0
@@ -176,7 +181,8 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
             waited += 1
             if waited >= patience:
                 break
-    model.load_state_dict(best)
+    if not last:
+        model.load_state_dict(best)
     return model, history
 
 
@@ -196,6 +202,8 @@ def main(argv=None):
                         help="give the network the robot's own velocity (ADR 0023: not)")
     parser.add_argument('--stand-weight', type=float, default=1.0,
                         help="the stand class's cross-entropy weight in the loss")
+    parser.add_argument('--last', action='store_true',
+                        help='run every epoch and keep the last; choose none (ADR 0023)')
     args = parser.parse_args(argv)
 
     config = FeatureConfig()
@@ -214,17 +222,18 @@ def main(argv=None):
     size = SIZES[args.size]
     model, history = train(train_data, validation_data, size, args.epochs, args.batch,
                            args.lr, args.patience, args.delta, args.device, args.seed,
-                           not args.keep_velocity, args.stand_weight, held_out_data)
-    best = min(history, key=lambda r: r['validation_loss'])
+                           not args.keep_velocity, args.stand_weight, held_out_data,
+                           args.last)
+    best = history[-1] if args.last else min(history, key=lambda r: r['validation_loss'])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     save(args.out.with_suffix('.pt'), model.cpu(), size, config,
          best_epoch=best['epoch'])
     summary = {'size': args.size, 'parameters': parameter_count(model),
                'train_examples': len(train_data),
                'validation_examples': len(validation_data),
-               'epoch_chosen_on': 'validation_seeds',
+               'epoch_chosen_on': 'last' if args.last else 'validation_seeds',
                'held_out_examples': len(held_out_data),
-               'too_early': best['epoch'] < MIN_EPOCH,
+               'too_early': not args.last and best['epoch'] < MIN_EPOCH,
                'train_episodes': len(set(train_data.episode.tolist())),
                'validation_episodes': len(set(validation_data.episode.tolist())),
                'stand_share': float(train_data.stand.mean()),
@@ -234,11 +243,12 @@ def main(argv=None):
                              if k not in ('dirs', 'out')},
                'best': best, 'history': history}
     args.out.with_suffix('.json').write_text(json.dumps(summary, indent=1))
-    print(f'best epoch {best["epoch"]}: validation loss {best["validation_loss"]:.4f}, '
+    kept = 'last' if args.last else 'best'
+    print(f'{kept} epoch {best["epoch"]}: validation loss {best["validation_loss"]:.4f}, '
           f'stand recall {best["validation_stand_recall"]:.2f}, false '
           f'{best["validation_stand_false"]:.3f}; {parameter_count(model):,} parameters; '
           f'saved {args.out.with_suffix(".pt")}')
-    if best['epoch'] < MIN_EPOCH:
+    if not args.last and best['epoch'] < MIN_EPOCH:
         print(f'best epoch {best["epoch"]} is under {MIN_EPOCH}: discuss the choice before '
               'this checkpoint drives (ADR 0023, note of 2026-12-19)', file=sys.stderr)
         sys.exit(3)
