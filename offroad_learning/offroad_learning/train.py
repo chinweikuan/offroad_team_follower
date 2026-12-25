@@ -18,7 +18,9 @@ seeds only reported (ADR 0023, note of 2026-12-20: DAgger is run both ways to co
 
 A hurdle model (model.py). The loss is the Huber loss on the standardized output, on the
 rows where the teacher moves: its mean over the route's 30 coordinates plus the speed
-limit's, so that the route and the speed count as one each (ADR 0025), plus the binary
+limit's, so that the route and the speed count as one each (ADR 0025); with
+--route-floor, the route's by 1 / max(its length, the floor), over that weight's training
+mean (ADR 0025, note of 2026-12-24); plus the binary
 cross-entropy of standing still on every row, weighted by `stand_weight`; the class's
 gradient stops at its layer, so it does not change the rest. The epoch is chosen on the
 decision's loss alone: chosen on the sum under ADR 0022, a class that overfit in an epoch
@@ -29,7 +31,8 @@ unless --keep-velocity.
 
 Writes <out>.pt, the checkpoint the policy node loads, and <out>.json: the losses per
 epoch, the validation errors (the route's points' mean distance from the teacher's and
-the farthest point's, in metres, and the speed limit's in m/s), the stand class's recall
+the farthest point's, in metres, the speed limit's in m/s, and the bearing's of the point
+RPP steers to, on short routes and the rest, in degrees), the stand class's recall
 and false stands, the sizes and the time taken.
 """
 
@@ -46,10 +49,12 @@ from torch import nn
 
 from offroad_learning.dataset import Data, held_out, load, split
 from offroad_learning.features import FeatureConfig, vector_size
-from offroad_learning.model import SIZES, Policy, Size, parameter_count, save
+from offroad_learning.model import SIZES, Policy, Size, parameter_count, route_length, save
 from offroad_learning.route_labels import POINTS, ROUTE, SPEED
 
 MIN_EPOCH = 5   # a best epoch under it stops for a discussion (ADR 0023, 2026-12-19)
+LOOKAHEAD = 0.8     # m, RPP's lookahead_dist (offroad_control's rpp.yaml), for the bearing
+SHORT_ROUTE = 1.0   # m, a route under it counts as short in the bearing's error
 
 
 def device_default() -> str:
@@ -82,11 +87,31 @@ def losses(model: Policy, grid, vector, label, stand, delta: float):
     if moving.any():
         huber = nn.functional.huber_loss(output[moving], model.standardize(label[moving]),
                                          delta=delta, reduction='none')
-        decision = (huber[:, ROUTE].mean(dim=1) + huber[:, SPEED]).sum()
+        route = huber[:, ROUTE].mean(dim=1)
+        weight = model.route_weight(label[moving])
+        if weight is not None:   # by the route's length (ADR 0025, note of 2026-12-24)
+            route = route * weight
+        decision = (route + huber[:, SPEED]).sum()
     else:   # a batch of stands only (the last can be one row): on MPS the loss of none fails
         decision = output.sum() * 0.0
     standing = nn.functional.binary_cross_entropy_with_logits(logit, stand, reduction='sum')
     return decision, standing, output, logit
+
+
+def lookahead_bearing(points: np.ndarray, distance: np.ndarray) -> np.ndarray:
+    """(B,) the bearing in rad from the robot of the point `distance` (B,) m along each
+    route (B, POINTS, 2) from the robot, or of its end if shorter: where RPP steers."""
+    xy = np.concatenate([np.zeros((len(points), 1, 2)), points], axis=1)
+    s = np.concatenate([np.zeros((len(points), 1)),
+                        np.cumsum(np.linalg.norm(np.diff(xy, axis=1), axis=2), axis=1)],
+                       axis=1)
+    at = np.minimum(distance, s[:, -1])
+    k = np.clip((s < at[:, None]).sum(axis=1), 1, POINTS)   # the segment ending at point k
+    rows = np.arange(len(points))
+    span = np.maximum(s[rows, k] - s[rows, k - 1], 1e-9)
+    f = np.clip((at - s[rows, k - 1]) / span, 0.0, 1.0)[:, None]
+    p = xy[rows, k - 1] + f * (xy[rows, k] - xy[rows, k - 1])
+    return np.arctan2(p[:, 1], p[:, 0])
 
 
 @torch.no_grad()
@@ -94,12 +119,16 @@ def evaluate(model: Policy, tensors: Tensors, delta: float = 1.0,
              batch: int = 8192) -> dict:
     """On moving rows: the output's loss; the route's error, the mean distance of its
     points from the teacher's (route_m) and of its farthest point (end_m), in metres; the
-    speed limit's mean absolute error in m/s. On every row: the stand class's loss, the
-    share of the teacher's stands it calls (stand_recall) and of the teacher's moving rows
-    it calls standing (stand_false)."""
+    speed limit's mean absolute error in m/s; the mean absolute error in degrees of the
+    bearing of the point LOOKAHEAD m along the route (its end if shorter), on the
+    teacher's routes under SHORT_ROUTE m (bearing_short_deg) and the rest
+    (bearing_long_deg). On every row: the stand class's loss, the share of the
+    teacher's stands it calls (stand_recall) and of the teacher's moving rows it calls
+    standing (stand_false)."""
     model.eval()
     decision = standing = route_m = end_m = speed = 0.0
     moving_rows = 0
+    bearing = np.zeros((2, 2))   # [short, long][sum of |error| in deg, rows]
     called = np.zeros((2, 2))   # [the teacher stands][called standing]
     n = len(tensors)
     for i in range(0, n, batch):
@@ -115,10 +144,22 @@ def evaluate(model: Policy, tensors: Tensors, delta: float = 1.0,
             end_m += distance[:, -1].sum().item()
             speed += (got[:, SPEED] - want[:, SPEED]).abs().sum().item()
             moving_rows += int(moving.sum())
+            want_cpu = want.cpu().double()   # MPS has no float64
+            g = got[:, ROUTE].reshape(-1, POINTS, 2).cpu().double().numpy()
+            w = want_cpu[:, ROUTE].reshape(-1, POINTS, 2).numpy()
+            lengths = route_length(want_cpu).numpy()
+            at = np.full(len(w), LOOKAHEAD)
+            error = np.degrees(np.abs(np.angle(np.exp(1j * (
+                lookahead_bearing(g, at) - lookahead_bearing(w, at))))))
+            for j, rows in enumerate((lengths < SHORT_ROUTE, lengths >= SHORT_ROUTE)):
+                bearing[j] += (error[rows].sum(), rows.sum())
         np.add.at(called, (stand.long().cpu().numpy(), (logit > 0).long().cpu().numpy()), 1)
     m = max(moving_rows, 1)
     return {'loss': decision / m, 'stand_loss': standing / n, 'route_m': route_m / m,
             'end_m': end_m / m, 'mae_speed': speed / m,
+            'bearing_short_deg': bearing[0, 0] / max(bearing[0, 1], 1),
+            'bearing_long_deg': bearing[1, 0] / max(bearing[1, 1], 1),
+            'short_share': bearing[0, 1] / m,
             'stand_recall': called[1, 1] / max(called[1].sum(), 1),
             'stand_false': called[0, 1] / max(called[0].sum(), 1)}
 
@@ -127,14 +168,16 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
           batch: int = 1024, lr: float = 1e-3, patience: int = 5, delta: float = 1.0,
           device: str | None = None, seed: int = 0, drop_velocity: bool = True,
           stand_weight: float = 1.0, held_out_data: Data | None = None, last: bool = False,
-          log=print):
+          route_floor: float = 0.0, log=print):
     """(model with the best epoch's weights, history: one dict per epoch). The epoch is
     chosen on validation_data's decision loss; held_out_data is only measured, as
-    `held_out_*`. With `last`, every epoch runs and the last one's weights are kept."""
+    `held_out_*`. With `last`, every epoch runs and the last one's weights are kept.
+    route_floor > 0 weights each route's loss by its length (model.py)."""
     device = device or device_default()
     torch.manual_seed(seed)
     model = Policy(vector_size(train_data.config), size, drop_velocity)
-    model.set_statistics(train_data.vector, train_data.label[~train_data.stand])
+    model.set_statistics(train_data.vector, train_data.label[~train_data.stand],
+                         route_floor)
     model.to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     training, validation = Tensors(train_data, device), Tensors(validation_data, device)
@@ -167,7 +210,9 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
         log(f'epoch {epoch}: train {row["train_loss"]:.4f}, validation '
             f'{row["validation_loss"]:.4f} (route {row["validation_route_m"]:.2f} m, end '
             f'{row["validation_end_m"]:.2f} m, speed '
-            f'{row["validation_mae_speed"]:.3f} m/s), stand '
+            f'{row["validation_mae_speed"]:.3f} m/s, bearing short '
+            f'{row["validation_bearing_short_deg"]:.1f} long '
+            f'{row["validation_bearing_long_deg"]:.1f} deg), stand '
             f'{row["validation_stand_loss"]:.4f} (recall '
             f'{row["validation_stand_recall"]:.2f}, false '
             f'{row["validation_stand_false"]:.3f})'
@@ -207,6 +252,9 @@ def main(argv=None):
                         help="the stand class's cross-entropy weight in the loss")
     parser.add_argument('--last', action='store_true',
                         help='run every epoch and keep the last; choose none (ADR 0023)')
+    parser.add_argument('--route-floor', type=float, default=0.0,
+                        help="weight each route's loss by 1 / max(its length, this) in m; "
+                             '0 for none (ADR 0025, note of 2026-12-24)')
     args = parser.parse_args(argv)
 
     config = FeatureConfig()
@@ -226,7 +274,7 @@ def main(argv=None):
     model, history = train(train_data, validation_data, size, args.epochs, args.batch,
                            args.lr, args.patience, args.delta, args.device, args.seed,
                            not args.keep_velocity, args.stand_weight, held_out_data,
-                           args.last)
+                           args.last, args.route_floor)
     best = history[-1] if args.last else min(history, key=lambda r: r['validation_loss'])
     args.out.parent.mkdir(parents=True, exist_ok=True)
     save(args.out.with_suffix('.pt'), model.cpu(), size, config,

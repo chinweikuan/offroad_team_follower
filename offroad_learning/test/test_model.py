@@ -9,9 +9,10 @@ torch = pytest.importorskip('torch')
 from offroad_learning.dataset import Data  # noqa: E402
 from offroad_learning.features import VELOCITY, FeatureConfig, vector_size  # noqa: E402
 from offroad_learning.model import (MAX_SPEED, SIZES, Policy, Size, act,  # noqa: E402
-                                    load, parameter_count, save)
+                                    load, parameter_count, route_length, save)
 from offroad_learning.route_labels import OUTPUTS, POINTS, ROUTE, SPEED  # noqa: E402
-from offroad_learning.train import Tensors, evaluate, losses, train  # noqa: E402
+from offroad_learning.train import (Tensors, evaluate, lookahead_bearing,  # noqa: E402
+                                    losses, train)
 
 D = vector_size(FeatureConfig())
 
@@ -169,6 +170,109 @@ def test_the_loss_weighs_the_route_and_the_speed_as_one_each():
     with torch.no_grad():
         speed_only = losses(model, grid, vector, label, moving, 1.0)[0]
     assert speed_only.item() == pytest.approx(4 * 0.5, rel=1e-4)
+
+
+def straight(lengths):
+    """Labels (n, 31) of straight routes ahead of these lengths, speed 0.5."""
+    lengths = np.asarray(lengths, dtype=np.float32)
+    at = np.arange(1, POINTS + 1) / POINTS
+    label = np.zeros((len(lengths), len(OUTPUTS)), dtype=np.float32)
+    label[:, ROUTE] = np.stack([lengths[:, None] * at, 0 * at + 0 * lengths[:, None]],
+                               axis=2).reshape(len(lengths), -1)
+    label[:, SPEED] = 0.5
+    return label
+
+
+def test_route_length_runs_from_the_robot_through_the_points():
+    assert route_length(torch.as_tensor(straight([0.5, 3.0]))).numpy() == pytest.approx(
+        [0.5, 3.0], rel=1e-5)
+
+
+def test_the_route_weight_is_one_over_the_length_floored_and_averages_one():
+    label = straight([0.2, 0.5, 2.0, 8.0])
+    model = Policy(D)
+    model.set_statistics(np.random.default_rng(0).normal(size=(4, D)), label, 0.4)
+    weight = model.route_weight(torch.as_tensor(label)).numpy()
+    raw = 1.0 / np.array([0.4, 0.5, 2.0, 8.0])
+    assert weight == pytest.approx(raw / raw.mean(), rel=1e-5)
+    assert weight.mean() == pytest.approx(1.0, rel=1e-5)
+    unweighted = Policy(D)
+    unweighted.set_statistics(np.zeros((4, D)), label)
+    assert unweighted.route_weight(torch.as_tensor(label)) is None
+
+
+def test_the_weighted_loss_is_the_route_term_times_its_weight():
+    d = data(n=4)
+    model = Policy(D)
+    model.set_statistics(d.vector, d.label[~d.stand])
+    model.eval()
+    grid, vector = torch.as_tensor(d.grid).float(), torch.as_tensor(d.vector)
+    with torch.no_grad():
+        output = model(grid, vector)[0]
+    label = model.label(output + 1.0)                       # route Huber 0.5 a row
+    label[:, SPEED] = model.label(output)[:, SPEED]          # the speed exact
+    moving = torch.zeros(4)
+    with torch.no_grad():
+        plain = losses(model, grid, vector, label, moving, 1.0)[0].item()
+        model.set_statistics(d.vector, d.label[~d.stand], 0.4)
+        weighted = losses(model, grid, vector, label, moving, 1.0)[0].item()
+    weight = model.route_weight(label).numpy()
+    assert plain == pytest.approx(4 * 0.5, rel=1e-4)
+    assert weighted == pytest.approx(0.5 * weight.sum(), rel=1e-4)
+
+
+def test_without_a_floor_the_loss_is_as_before():
+    """The default leaves training as it was: the loss as ADR 0025 wrote it."""
+    d = data(n=64)
+    model = Policy(D)
+    model.set_statistics(d.vector, d.label[~d.stand])
+    grid, vector, label, stand = Tensors(d, 'cpu').batch(torch.arange(64))
+    decision = losses(model, grid, vector, label, stand, 1.0)[0]
+    output = model(grid, vector)[0]
+    moving = stand < 0.5
+    huber = torch.nn.functional.huber_loss(output[moving], model.standardize(label[moving]),
+                                           delta=1.0, reduction='none')
+    assert torch.equal(decision, (huber[:, ROUTE].mean(dim=1) + huber[:, SPEED]).sum())
+
+
+def test_the_lookahead_bearing_is_where_rpp_steers():
+    ahead_left = np.stack([np.linspace(0.1, 1.5, POINTS), np.linspace(0.1, 1.5, POINTS)], 1)
+    short = straight([0.3])[0, ROUTE].reshape(POINTS, 2).copy()
+    short[-1, 1] = 0.3              # its end 45 deg to the left; 0.58 m long, under 0.8
+    bearing = lookahead_bearing(np.stack([ahead_left, short]), np.array([0.8, 0.8]))
+    assert np.degrees(bearing) == pytest.approx([45.0, 45.0], abs=1e-6)
+
+
+def test_evaluate_reports_the_bearing_on_short_and_long_routes():
+    fit, test = parts(data(n=512))
+    model, _ = train(fit, test, Size(), epochs=1, batch=64, device='cpu', log=lambda _: None)
+    result = evaluate(model, Tensors(test, 'cpu'))
+    assert result['bearing_long_deg'] > 0 and result['short_share'] == 0.0
+    assert result['bearing_short_deg'] == 0.0   # data() has no route under 1 m
+
+
+def test_a_checkpoint_keeps_the_route_floor(tmp_path):
+    d = data(n=64)
+    model = Policy(D, SIZES['half'])
+    model.set_statistics(d.vector, d.label[~d.stand], 0.4)
+    save(tmp_path / 'p.pt', model, SIZES['half'], FeatureConfig())
+    loaded = load(tmp_path / 'p.pt')[0]
+    assert loaded.floor == pytest.approx(0.4)
+    assert float(loaded.route_scale) == pytest.approx(float(model.route_scale))
+
+
+def test_a_checkpoint_from_before_the_route_floor_loads_unweighted(tmp_path):
+    d = data(n=64)
+    model = Policy(D, SIZES['half'])
+    model.set_statistics(d.vector, d.label[~d.stand])
+    state = {k: v for k, v in model.state_dict().items()
+             if k not in ('route_floor', 'route_scale')}
+    save(tmp_path / 'p.pt', model, SIZES['half'], FeatureConfig())
+    saved = torch.load(tmp_path / 'p.pt', weights_only=False)
+    saved['state_dict'] = state
+    torch.save(saved, tmp_path / 'p.pt')
+    loaded = load(tmp_path / 'p.pt')[0]
+    assert loaded.floor == 0.0 and loaded.route_weight(torch.as_tensor(d.label[:2])) is None
 
 
 def test_the_velocity_is_dropped_by_default():

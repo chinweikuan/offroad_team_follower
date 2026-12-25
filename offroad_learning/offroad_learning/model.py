@@ -11,7 +11,10 @@ limit (route_labels.py). Needs PyTorch; the rest of the package does not.
 The CNN keeps the cells' places (no pooling to one value): where a steep edge is matters
 as much as that there is one. Each output is standardized by its own mean and spread on
 the training set's moving rows, so that the points near the robot, close together,
-count as much as the far ones.
+count as much as the far ones. Optionally (route_floor), each row's route counts by
+1 / max(its length, route_floor): the far points' spread is large, so a few centimetres'
+error at the end of a short route cost almost nothing, though they turn it by degrees
+(ADR 0025, note of 2026-12-24).
 The statistics of the inputs and the outputs are kept in the network, so a saved
 checkpoint is all the policy node needs.
 
@@ -37,6 +40,14 @@ from offroad_learning.features import SIZE, VELOCITY, FeatureConfig, vector_size
 from offroad_learning.route_labels import OUTPUTS, POINTS, ROUTE, SPEED
 
 MAX_SPEED = 1.0   # m/s, the stand-in's top speed (offroad_control's rpp.yaml)
+
+
+def route_length(label: torch.Tensor) -> torch.Tensor:
+    """(B,) the length in m of each route in label (B, >= 2 POINTS), metres: from the
+    robot (the origin) through its points."""
+    points = label[:, ROUTE].reshape(-1, POINTS, 2)
+    steps = torch.diff(points, dim=1, prepend=torch.zeros_like(points[:, :1]))
+    return steps.norm(dim=2).sum(dim=1)
 
 
 @dataclass(frozen=True)
@@ -77,16 +88,35 @@ class Policy(nn.Module):
         dropped = torch.zeros(vector, dtype=torch.bool)
         dropped[VELOCITY] = drop_velocity
         self.register_buffer('dropped', dropped)
+        # The route's loss weighted by 1 / max(its length, route_floor) over route_scale,
+        # that weight's training mean (ADR 0025, note of 2026-12-24); 0: unweighted.
+        self.register_buffer('route_floor', torch.zeros(()))
+        self.register_buffer('route_scale', torch.ones(()))
+        self.floor = 0.0   # route_floor as a number, read per batch without a device sync
 
-    def set_statistics(self, vector: np.ndarray, label: np.ndarray) -> None:
+    def set_statistics(self, vector: np.ndarray, label: np.ndarray,
+                       route_floor: float = 0.0) -> None:
         """From the training set: the inputs' means and spreads, and the labels' (of the
-        moving rows); a spread near zero (a member never seen) counts as 1."""
+        moving rows); a spread near zero (a member never seen) counts as 1. With a
+        route_floor in m, the mean of the route weights it gives the labels."""
         for name, x in (('vector', vector), ('label', label)):
             x = np.asarray(x, dtype=np.float64)
             std = x.std(axis=0)
             getattr(self, f'{name}_mean').copy_(torch.as_tensor(x.mean(axis=0)))
             getattr(self, f'{name}_std').copy_(torch.as_tensor(np.where(std > 1e-6, std,
                                                                         1.0)))
+        self.floor = float(route_floor)
+        self.route_floor.fill_(self.floor)
+        if self.floor > 0:
+            lengths = route_length(torch.as_tensor(np.asarray(label, dtype=np.float64)))
+            self.route_scale.fill_(float((1.0 / lengths.clamp(min=self.floor)).mean()))
+
+    def route_weight(self, label: torch.Tensor) -> torch.Tensor | None:
+        """Each row's weight of the route's loss, from its label in metres; None when
+        unweighted."""
+        if self.floor <= 0:
+            return None
+        return 1.0 / route_length(label).clamp(min=self.floor) / self.route_scale
 
     def forward(self, grid: torch.Tensor, vector: torch.Tensor):
         """(output (B, 31) standardized, stand logit (B,)) from grid (B, 2, 16, 16) and
@@ -127,7 +157,11 @@ def load(path, device: str = 'cpu') -> tuple[Policy, FeatureConfig, dict]:
         raise ValueError(f'{path}: a vector of {saved["vector"]}, not '
                          f'{vector_size(config)} as its config gives')
     model = Policy(saved['vector'], size).to(device)
-    model.load_state_dict(saved['state_dict'])
+    state = dict(saved['state_dict'])
+    for name in ('route_floor', 'route_scale'):   # absent before 2026-12-24: unweighted
+        state.setdefault(name, getattr(model, name))
+    model.load_state_dict(state)
+    model.floor = float(model.route_floor)
     model.eval()
     return model, config, saved
 
