@@ -139,3 +139,24 @@ alike. It has worked if both checks above pass.
   fits episodes: discussed then.
 - Exact stillness in the moved frames is the simulator's; the external-validity
   experiments must test it with noise.
+
+## Note of 2026-12-28: the offline check failed
+
+Implemented as decided (uncommitted): `FeatureConfig.ego_frames`, off by default,
+`train.py --ego-frames`, the node keeping a pose beside each observation; tests for the
+move, for undetected slots, for nothing changed when off, and for the node and a
+recording giving the same input. The training data's 1,303 recordings have no pose
+missing, so no row is left out: a missing pose is refused.
+
+Round 7's data and settings with the moved frames, on the validation seeds at 0.5:
+
+| Seed | Recall, leader stopped | False stands | Round 7's recall |
+|---|---|---|---|
+| 0 | 77.0 % | 0.87 % | 18.1 % |
+| 1 | 66.5 % | 0.85 % | 28.6 % |
+| 2 | 71.0 % | 0.73 % | 18.1 % |
+
+Seed 1 is under 70 %: **the check fails**, and the closed loop is not run. The recall
+is three to four times round 7's for every seed, the false stands no higher; on the
+training episodes (s4_bc) 87 to 89 %, against round 7's 36 to 49 %. The route's errors
+are as before. What follows is decided apart.

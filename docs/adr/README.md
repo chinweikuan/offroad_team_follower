@@ -49,3 +49,4 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0026 | [Short routes extended before the controller, for every method](0026-short-routes-extended.md) | Rejected |
 | 0027 | [A DAgger round aimed at close following](0027-close-following-round.md) | Accepted; its check failed |
 | 0028 | [The student's past frames in the present robot frame](0028-frames-in-present-robot-frame.md) | Accepted |
+| 0029 | [The stand class on the moved frames alone](0029-stand-class-on-the-frames.md) | Accepted |
