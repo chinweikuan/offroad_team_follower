@@ -22,7 +22,10 @@ A hurdle model (ADR 0023, kept by 0025): the teacher stands still and walks in l
 regression of both averages them into a crawl. A class learns standing still, and the
 regression only the moving rows, what to do when moving. The class is a linear layer on
 the last hidden layer whose gradient stops there: trained with a shared gradient it made
-the regression worse (ADR 0022, note of 2026-12-15). When driving, a probability of
+the regression worse (ADR 0022, note of 2026-12-15). With `Size.stand_frames` (ADR 0029)
+it is instead a small MLP of its own on the frames alone (the leader's and the members',
+standardized), sharing no layer with the regression: on the whole input it fitted the
+training episodes. When driving, a probability of
 standing over `stand_threshold` stands.
 
 `dropped` inputs are always set to their training mean (0 standardized): the robot's own
@@ -36,7 +39,8 @@ import numpy as np
 import torch
 from torch import nn
 
-from offroad_learning.features import SIZE, VELOCITY, FeatureConfig, vector_size
+from offroad_learning.features import (SELF, SIZE, VELOCITY, FeatureConfig, frame_size,
+                                       vector_size)
 from offroad_learning.route_labels import OUTPUTS, POINTS, ROUTE, SPEED
 
 MAX_SPEED = 1.0   # m/s, the stand-in's top speed (offroad_control's rpp.yaml)
@@ -55,6 +59,9 @@ class Size:
     channels: tuple = (16, 32)
     embed: int = 64
     hidden: tuple = (256, 256)
+    # The stand class's own branch on the frames, its hidden widths (ADR 0029); empty:
+    # one linear layer on the last hidden layer, its gradient stopped (ADR 0023).
+    stand_frames: tuple = ()
 
 
 SIZES = {
@@ -65,7 +72,8 @@ SIZES = {
 
 
 class Policy(nn.Module):
-    def __init__(self, vector: int, size: Size = Size(), drop_velocity: bool = True):
+    def __init__(self, vector: int, size: Size = Size(), drop_velocity: bool = True,
+                 frames: int = FeatureConfig().frames):
         super().__init__()
         self.vector_size = vector
         c1, c2 = size.channels
@@ -80,7 +88,16 @@ class Policy(nn.Module):
             width = hidden
         self.body = nn.Sequential(*layers)
         self.decision = nn.Linear(width, len(OUTPUTS))
-        self.stand = nn.Linear(width, 1)
+        if size.stand_frames:   # its own branch on the frames alone (ADR 0029)
+            self.frames = slice(SELF, SELF + frames * frame_size())
+            layers, branch = [], frames * frame_size()
+            for hidden in size.stand_frames:
+                layers += [nn.Linear(branch, hidden), nn.ReLU()]
+                branch = hidden
+            self.stand = nn.Sequential(*layers, nn.Linear(branch, 1))
+        else:
+            self.frames = None
+            self.stand = nn.Linear(width, 1)
         n = len(OUTPUTS)
         for name, k in (('vector_mean', vector), ('vector_std', vector),
                         ('label_mean', n), ('label_std', n)):
@@ -133,6 +150,8 @@ class Policy(nn.Module):
         vector = (vector - self.vector_mean) / self.vector_std
         vector = vector.masked_fill(self.dropped, 0.0)
         hidden = self.body(torch.cat([self.encoder(grid), vector], dim=1))
+        if self.frames is not None:   # the frames alone, no layer shared (ADR 0029)
+            return self.decision(hidden), self.stand(vector[:, self.frames])[:, 0]
         return self.decision(hidden), self.stand(hidden.detach())[:, 0]
 
     def standardize(self, label: torch.Tensor) -> torch.Tensor:
@@ -165,7 +184,7 @@ def load(path, device: str = 'cpu') -> tuple[Policy, FeatureConfig, dict]:
     if saved['vector'] != vector_size(config):
         raise ValueError(f'{path}: a vector of {saved["vector"]}, not '
                          f'{vector_size(config)} as its config gives')
-    model = Policy(saved['vector'], size).to(device)
+    model = Policy(saved['vector'], size, frames=config.frames).to(device)
     state = dict(saved['state_dict'])
     for name in ('route_floor', 'route_scale'):   # absent before 2026-12-24: unweighted
         state.setdefault(name, getattr(model, name))

@@ -29,7 +29,9 @@ decision's loss alone: chosen on the sum under ADR 0022, a class that overfit in
 or two left the rest undertrained. Adam; the validation numbers after every epoch; the
 best epoch's weights are kept, and training stops when it has not improved for
 `patience` epochs (early stopping). The robot's own velocity is left out of the input
-unless --keep-velocity.
+unless --keep-velocity. With --ego-frames, the past frames are in the present robot
+frame (features.py, ADR 0028), saved in the checkpoint's FeatureConfig; with
+--stand-branch, the stand class is its own MLP on the frames (model.py, ADR 0029).
 
 Writes <out>.pt, the checkpoint the policy node loads, and <out>.json: the losses per
 epoch, the validation errors (the route's points' mean distance from the teacher's and
@@ -40,6 +42,7 @@ and false stands, the sizes and the time taken.
 
 import argparse
 import copy
+from dataclasses import replace
 import json
 import sys
 import time
@@ -178,7 +181,8 @@ def train(train_data: Data, validation_data: Data, size: Size, epochs: int = 30,
     gives every example its members in a random order (features.member_orders)."""
     device = device or device_default()
     torch.manual_seed(seed)
-    model = Policy(vector_size(train_data.config), size, drop_velocity)
+    model = Policy(vector_size(train_data.config), size, drop_velocity,
+                   train_data.config.frames)
     orders = member_orders(train_data.config) if shuffle_members else None
     model.set_statistics(train_data.vector, train_data.label[~train_data.stand],
                          route_floor, orders)
@@ -268,9 +272,13 @@ def main(argv=None):
     parser.add_argument('--shuffle-members', action='store_true',
                         help="give every example its members' slots in a random order "
                              '(ADR 0025, note of 2026-12-24)')
+    parser.add_argument('--ego-frames', action='store_true',
+                        help='the past frames in the present robot frame (ADR 0028)')
+    parser.add_argument('--stand-branch', action='store_true',
+                        help="the stand class's own MLP (64, 64) on the frames (ADR 0029)")
     args = parser.parse_args(argv)
 
-    config = FeatureConfig()
+    config = FeatureConfig(ego_frames=args.ego_frames)
     start = time.perf_counter()
     data = load(args.dirs, config)
     train_data, teacher_data = split(data)
@@ -284,6 +292,8 @@ def main(argv=None):
           f'{time.perf_counter() - start:.0f} s; label lag |p99| '
           f'{1000 * np.percentile(np.abs(train_data.label_lag), 99):.0f} ms')
     size = SIZES[args.size]
+    if args.stand_branch:
+        size = replace(size, stand_frames=(64, 64))
     model, history = train(train_data, validation_data, size, args.epochs, args.batch,
                            args.lr, args.patience, args.delta, args.device, args.seed,
                            not args.keep_velocity, args.stand_weight, held_out_data,
@@ -292,7 +302,8 @@ def main(argv=None):
     args.out.parent.mkdir(parents=True, exist_ok=True)
     save(args.out.with_suffix('.pt'), model.cpu(), size, config,
          best_epoch=best['epoch'])
-    summary = {'size': args.size, 'parameters': parameter_count(model),
+    summary = {'size': args.size, 'stand_frames': list(size.stand_frames),
+               'parameters': parameter_count(model),
                'train_examples': len(train_data),
                'validation_examples': len(validation_data),
                'epoch_chosen_on': 'last' if args.last else 'validation_seeds',

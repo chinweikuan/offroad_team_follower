@@ -354,3 +354,73 @@ def test_act_gives_the_points_and_stands_or_keeps_the_speed_within_limits():
     points, speed, p = act(model, grid, vector, stand_threshold=1.0)
     assert points.shape == (POINTS, 2) and 0.0 <= speed <= MAX_SPEED and 0 < p < 1
     assert act(model, grid, vector, stand_threshold=0.0)[1] == 0.0
+
+
+# The stand class's own branch on the frames (ADR 0029).
+BRANCH = Size(stand_frames=(16, 16))
+FRAMES = slice(4, 4 + 5 * 17)
+
+
+def test_the_branch_reads_the_frames_alone():
+    d = data(n=64)
+    model = Policy(D, BRANCH)
+    model.set_statistics(d.vector, d.label[~d.stand])
+    grid, vector = torch.as_tensor(d.grid[:4]).float(), torch.as_tensor(d.vector[:4])
+    other = vector.clone()
+    other[:, :4], other[:, FRAMES.stop:] = 5.0, -5.0       # self and the path
+    with torch.no_grad():
+        base = model(grid, vector)[1]
+        assert model(torch.rand_like(grid), other)[1] == pytest.approx(base)
+        other[:, FRAMES.start] += 3.0                       # the leader's x, now
+        assert not torch.allclose(model(grid, other)[1], base)
+
+
+def test_the_branch_shares_no_gradient_with_the_regression():
+    d = data(n=64)
+    model = Policy(D, BRANCH)
+    model.set_statistics(d.vector, d.label[~d.stand])
+    grid, vector, label, stand = Tensors(d, 'cpu').batch(torch.arange(64))
+    decision, standing, _, _ = losses(model, grid, vector, label, stand, 1.0)
+    decision.backward(retain_graph=True)
+    assert all(p.grad is None for p in model.stand.parameters())
+    model.zero_grad(set_to_none=True)
+    standing.backward()
+    rest = [p for n, p in model.named_parameters() if not n.startswith('stand.')]
+    assert all(p.grad is None for p in rest)
+
+
+def test_the_branch_learns_stands_that_the_frames_tell():
+    d = data(n=4096, standing_label=0.0)                   # every route finite
+    d.stand = d.vector[:, FRAMES.start] < -1.0             # the leader's x, now
+    d.label[d.stand, SPEED] = 0.0
+    fit, test = parts(d)
+    _, history = train(fit, test, Size(stand_frames=(64, 64)), epochs=10, batch=64,
+                       device='cpu', last=True, log=lambda _: None)
+    assert history[-1]['validation_stand_recall'] > 0.6     # 0.78 (16% stand, 3,072 rows)
+    assert history[-1]['validation_stand_false'] < 0.05
+
+
+def test_a_checkpoint_keeps_the_branch(tmp_path):
+    d = data(n=64)
+    model = Policy(D, BRANCH)
+    model.set_statistics(d.vector, d.label[~d.stand])
+    model.eval()
+    save(tmp_path / 'p.pt', model, BRANCH, FeatureConfig())
+    loaded, _, _ = load(tmp_path / 'p.pt')
+    assert loaded.frames is not None
+    for k in range(3):
+        grid = d.grid[k].astype(np.float32)
+        assert act(loaded, grid, d.vector[k])[2] == pytest.approx(
+            act(model, grid, d.vector[k])[2])
+
+
+def test_a_checkpoint_from_before_the_branch_loads_as_it_was(tmp_path):
+    d = data(n=64)
+    model = Policy(D, Size())
+    model.set_statistics(d.vector, d.label[~d.stand])
+    save(tmp_path / 'p.pt', model, Size(), FeatureConfig())
+    saved = torch.load(tmp_path / 'p.pt', weights_only=False)
+    del saved['size']['stand_frames']                       # as saved before ADR 0029
+    torch.save(saved, tmp_path / 'old.pt')
+    loaded, _, _ = load(tmp_path / 'old.pt')
+    assert loaded.frames is None and isinstance(loaded.stand, torch.nn.Linear)

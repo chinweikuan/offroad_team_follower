@@ -12,6 +12,11 @@ like the baseline's (offroad_control), and its command through the safety filter
 0014). Nothing is done to the output after the network: standing still is the network's
 own class (model.py), sent as no route and a speed limit of 0.
 
+With a model trained on ego_frames (ADR 0028), the pose from /odom at each observation
+is kept beside it, and the past frames are moved by them into the present robot frame,
+as training moved the recording's by its `robot_pose`, the same latest /odom; until a
+pose has come, observations are not kept.
+
 The route is placed in odom with the latest pose from /odom, at the robot's height (the
 controller transforms it into the robot's tilted frame, ADR 0018). Until the episode runs
 it sends no route and a speed limit of 0. Each pose faces along its segment; RPP follows
@@ -78,6 +83,7 @@ class StudentNode(Node):
                          f'{model.parameter_count(self.policy):,} parameters, '
                          f'stand over {self.stand_threshold}')
         self.history = deque(maxlen=self.config.history())
+        self.poses = deque(maxlen=self.config.history())   # beside history (ADR 0028)
         self.running = False
         self.pose = None
         self.height = 0.0
@@ -103,6 +109,7 @@ class StudentNode(Node):
         running = msg.status == EpisodeStatus.STATUS_RUNNING
         if running and not self.running:
             self.history.clear()     # the frames start with the episode
+            self.poses.clear()
         self.running = running
 
     def on_odom(self, msg: Odometry):
@@ -129,7 +136,8 @@ class StudentNode(Node):
             if len(route) < 2 or arc(route)[-1] < MIN_ROUTE or self.teacher_limit <= 0.0:
                 return np.zeros((0, 2)), 0.0
             return points_of(in_robot_frame(route, self.pose)), self.teacher_limit
-        vec, grid = features.features(np.asarray(self.history), points, self.config)
+        vec, grid = features.features(np.asarray(self.history), points, self.config,
+                                      np.asarray(self.poses))
         route_points, speed, _ = self.model.act(self.policy, grid, vec, self.stand_threshold)
         return route_points, speed
 
@@ -147,8 +155,9 @@ class StudentNode(Node):
     def act(self, msg: Observation):
         t0 = time.perf_counter()
         route, speed = np.zeros((0, 2)), 0.0
-        if self.running:
+        if self.running and (self.pose is not None or not self.config.ego_frames):
             self.history.append(vector.from_message(msg))
+            self.poses.append(self.pose if self.pose is not None else (math.nan,) * 3)
             points = np.stack([msg.leader_path_x, msg.leader_path_y], axis=-1) \
                 if len(msg.leader_path_x) else np.zeros((0, 2))
             if len(points) >= 2 and self.pose is not None:
