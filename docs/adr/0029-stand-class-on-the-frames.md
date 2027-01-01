@@ -1,6 +1,6 @@
 # 0029. The stand class on the moved frames alone
 
-Status: Accepted
+Status: Accepted; its check failed (the note of 2026-12-31)
 Date: 2026-12-31
 
 Amends the stand class of ADR 0023 (kept by 0025): its input and its layers. The route,

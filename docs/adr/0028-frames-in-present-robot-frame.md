@@ -1,6 +1,6 @@
 # 0028. The student's past frames in the present robot frame
 
-Status: Accepted
+Status: Accepted; its check failed (the note of 2026-12-28)
 Date: 2026-12-28
 
 Amends ADR 0022's input: the leader's and the members' positions in the frames of
