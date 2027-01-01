@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from offroad_learning.features import (FeatureConfig, episode_features, features,
-                                       frame_rows, grid, observation_length,
-                                       path_points, vector_size)
+                                       frame_rows, grid, member_orders,
+                                       observation_length, path_points, vector_size)
 
 CONFIG = FeatureConfig()
 
@@ -115,3 +115,110 @@ def test_only_the_rows_asked_for():
 def test_another_layout_is_refused():
     with pytest.raises(ValueError, match='not version 2'):
         grid(np.zeros(533 + 3, dtype=np.float32))
+
+
+def test_member_orders_are_the_vectors_of_the_members_reordered():
+    obs, paths, lengths = recording()
+    vectors, _ = episode_features(obs, paths, lengths, CONFIG)
+    orders = member_orders(CONFIG)
+    assert orders.shape == (6, vector_size(CONFIG))
+    assert (orders[0] == np.arange(vector_size(CONFIG))).all()
+    for columns, order in zip(orders, [(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0),
+                                       (2, 0, 1), (2, 1, 0)]):
+        slots = obs[:, 6:21].reshape(len(obs), 3, 5)       # the members, after self, leader
+        moved = obs.copy()
+        moved[:, 6:21] = slots[:, list(order)].reshape(len(obs), 15)
+        reordered, _ = episode_features(moved, paths, lengths, CONFIG)
+        assert reordered == pytest.approx(vectors[:, columns])
+
+
+# The past frames in the present robot frame (ADR 0028).
+EGO = FeatureConfig(ego_frames=True)
+
+
+def seen_from(pose, xy):
+    """(x, y) in odom as seen from a robot at pose (x, y, yaw)."""
+    dx, dy = xy[0] - pose[0], xy[1] - pose[1]
+    c, s = np.cos(pose[2]), np.sin(pose[2])
+    return c * dx + s * dy, -s * dx + c * dy
+
+
+def driving(n=40, seed=1):
+    """A recording whose robot drives and turns, a standing leader and member 0, member 1
+    walking, member 2 never detected; and the robot's poses."""
+    obs, paths, lengths = recording(n, seed)
+    t = np.arange(n) * 0.1
+    poses = np.stack([3.0 + 0.6 * t, -1.0 + 0.2 * t ** 2, 0.3 + 0.4 * t], axis=1)
+    leader, member = (12.0, 4.0), (7.0, 2.5)
+    for k in range(n):
+        obs[k, 4:6] = seen_from(poses[k], leader)
+        obs[k, 6:9] = (1.0, 0.0, 1.0)
+        obs[k, 9:11] = seen_from(poses[k], member)
+        obs[k, 11:14] = (1.0, 1.0, 0.0)
+        obs[k, 14:16] = seen_from(poses[k], (5.0 + 1.2 * t[k], 0.0))
+        obs[k, 16:21] = 0.0
+    return obs, paths, lengths, poses
+
+
+def test_ego_frames_are_off_by_default_and_round_trip():
+    assert not CONFIG.ego_frames
+    assert FeatureConfig.from_dict({k: v for k, v in CONFIG.to_dict().items()
+                                    if k != 'ego_frames'}) == CONFIG   # older models
+    assert FeatureConfig.from_dict(EGO.to_dict()) == EGO
+    assert vector_size(EGO) == vector_size(CONFIG)
+
+
+def test_off_the_poses_change_nothing():
+    obs, paths, lengths, poses = driving()
+    plain, _ = episode_features(obs, paths, lengths, CONFIG)
+    given, _ = episode_features(obs, paths, lengths, CONFIG, poses=poses)
+    assert (plain == given).all()
+
+
+def test_people_standing_still_have_equal_frames_from_a_moving_robot():
+    obs, paths, lengths, poses = driving()
+    k = 30
+    seen = episode_features(obs, paths, lengths, CONFIG)[0][k, 4:89].reshape(5, 17)
+    moved = episode_features(obs, paths, lengths, EGO, poses=poses)[0][k, 4:89]
+    moved = moved.reshape(5, 17)
+    assert np.ptp(seen[:, 0]) > 1.0                       # as seen, the leader moves
+    for at in (0, 1, 5, 6):                               # leader x, y; member 0 x, y
+        assert moved[:, at] == pytest.approx(moved[0, at], abs=1e-4)
+    assert moved[0] == pytest.approx(seen[0])             # the present is as seen
+
+
+def test_a_walking_member_shows_its_own_motion():
+    obs, paths, lengths, poses = driving()
+    moved = episode_features(obs, paths, lengths, EGO, poses=poses)[0][30, 4:89]
+    moved = moved.reshape(5, 17)
+    walked = [np.hypot(*(moved[0, 10:12] - moved[i, 10:12])) for i in range(5)]
+    assert walked == pytest.approx([0.0, 0.6, 1.2, 1.8, 2.4], abs=1e-4)   # 1.2 m/s
+
+
+def test_undetected_members_and_the_flags_are_kept():
+    obs, paths, lengths, poses = driving()
+    seen = episode_features(obs, paths, lengths, CONFIG)[0][:, 4:89].reshape(-1, 5, 17)
+    moved = episode_features(obs, paths, lengths, EGO, poses=poses)[0]
+    moved = moved[:, 4:89].reshape(-1, 5, 17)
+    flags = [2, 3, 4, 7, 8, 9, 12, 13, 14, 15, 16]        # each slot's flags; slot 2 all
+    assert (moved[:, :, flags] == seen[:, :, flags]).all()
+    assert (moved[:, :, 15:17] == 0).all()
+
+
+def test_with_ego_frames_the_node_and_a_recording_give_the_same_input():
+    obs, paths, lengths, poses = driving()
+    vectors, _ = episode_features(obs, paths, lengths, EGO, poses=poses)
+    for k in (0, 3, 20, 39):
+        start = max(0, k + 1 - EGO.history())             # what the node keeps
+        vector, _ = features(obs[start:k + 1], paths[k, :lengths[k]], EGO,
+                             poses[start:k + 1])
+        assert vector == pytest.approx(vectors[k])
+
+
+def test_ego_frames_need_every_pose():
+    obs, paths, lengths, poses = driving()
+    with pytest.raises(ValueError, match='poses'):
+        episode_features(obs, paths, lengths, EGO)
+    poses[20] = np.nan
+    with pytest.raises(ValueError, match='pose'):
+        episode_features(obs, paths, lengths, EGO, [25], poses)

@@ -200,3 +200,197 @@ controller (`route`, `teacher_route`), since this note their first 24 m: the tea
 longest in lockstep was 22 m, and the 16 m kept before held 98.6 % of its rows. So the
 data of stage 4 serves either. The numbers above are from the asynchronous simulation
 and are checked again in lockstep.
+
+## Note (2026-12-19): the epoch chosen on the validation seeds
+
+Round 1 of stage 4 (ADR 0025's output, three round-0 models driving 102 episodes) chose
+its epoch on the held-out seed 1016 as 0022 left it: epochs 8, 1 and 1. Over the
+epochs the validation seeds' loss fell from 0.16 to 0.09, while the held-out loss only
+wandered (0.34 to 0.56, route error 1.1 to 1.8 m). The six held-out episodes were not
+alike: S1 to S4 had route errors of 0.46 and 0.68 m (model r1_s0), S5 and S6 2.98 m.
+In S5 and S6, driven by r0_s2, the leader stopped at 76.8 s and the student stood 25.8
+m behind it from about 110 s to the end, its stand class over 0.5; the shadow teacher
+asked all along for 5.8 m more at 1.0 m/s. The labels are right. About 2600 rows of
+that one state were a fifth of the held-out set's moving rows, and the score
+followed how long a route the network gave there (11 to 12 m against 5.8). The round's
+models no longer stand in it (stand probability 0.01 to 0.31, speed 0.84 to 0.90),
+which the route error does not show: in 8.8 % of the round's rows the student stood
+still where the teacher would move.
+
+0022 had moved the choice to the held-out seeds because the validation seeds' loss rose
+as DAgger data grew (its round 3 stopped at epoch 1). Each choice has failed once.
+
+- **A. The held-out seeds, as 0022 left it.** Six episodes a round; one state can fill
+  them, as here.
+- **B. The validation seeds, the held-out seeds reported; a best epoch under 5 stops
+  for a discussion before the checkpoint drives.**
+- **C. A fixed number of epochs.** Neither failure, but the number is a guess.
+- **D. The two sets summed.** Each failure halved, and a ratio to choose.
+
+**B.** 141,000 rows of the teacher's driving give a steady signal, as in round 0 (best
+epochs 19 to 29); DAgger's gain is in the training data, which every epoch uses. The
+bias towards the teacher's states is checked where it matters, by the development set's
+driving. 0022's failure, if it comes back, shows as an early epoch and is caught by the
+stop (`train.MIN_EPOCH`; the run exits with status 3). The held-out seeds stay out of
+training and are logged each epoch.
+
+## Note (2026-12-20): DAgger run both ways, the epoch chosen and fixed
+
+Round 3's first model (r3_s0) stopped at the check: best epoch 4, the run exited with
+status 3. The other two chose epochs 9 and 6. The best epochs had fallen round by round
+(19 to 29, 12 to 20, 9 to 14, 4 to 9). Part of that is the epoch growing with the data
+(690 steps in round 0, 1340 in round 3): at their best epochs the models had taken 13k
+to 20k steps in round 0, 10k to 16k in round 2, and 12k and 8k for r3_s1 and r3_s2.
+r3_s0's 5.4k is half of that, and the rest is noise. From round 1 on, the validation
+loss reaches a plateau (0.080 to 0.088 at its lowest in every round) and jumps 0.005
+to 0.010 from one epoch to the next (the median). Epoch 4 (0.0835) was a low jump; the
+lowest from epoch 5 on was 0.0872, 0.004 above it. With patience 5 an early low jump
+ends the run.
+
+r3_s0 was run again for all 30 epochs, its curve only looked at (the first 9 epochs
+were the same to the last digit: training on the Mac repeats):
+
+| epochs | validation loss | its sd | route error | stand loss | held-out loss |
+|---|---|---|---|---|---|
+| 5 to 10 | 0.0955 | 0.0058 | 0.237 m | 0.236 | 0.300 |
+| 11 to 20 | 0.0879 | 0.0039 | 0.227 m | 0.242 | 0.283 |
+| 21 to 30 | 0.0890 | 0.0025 | 0.215 m | 0.252 | 0.260 |
+
+The loss does not rise over 30 epochs; the route error and the student's own states'
+loss keep falling, and the jumps shrink. The stand class's loss rises a little and its
+false stands with it (0.012 to 0.013 and 0.015; recall 0.25 to 0.31 throughout): the
+class begins to overfit. With patience 30 the lowest epoch would have been 19: on the
+plateau, which epoch is lowest is close to chance.
+
+- **A. Keep epoch 4.** The rule as written; the round's weakest stand class (recall
+  0.18 against 0.25 and 0.30).
+- **B. Choose among epochs 5 and later.** It leaves rounds 0 to 2 as they were (all
+  nine models' lowest epoch is 5 or later), but it was written after r3_s0 stopped.
+- **C. A longer patience for r3_s0 alone.** The round's models trained differently.
+- **F. Run every epoch and keep the last (`train --last`, 30 epochs).** No choice, so
+  no noise in it and no rule to change after the fact; the stand class's slow rise
+  kept.
+
+**Both A and F, each to round 5.** Changing the rule in the middle would leave one way
+half done; run in full, the two are a result on whether the epoch's choice matters to
+DAgger. Both rules are fixed here, before any of their rounds drive:
+
+- A: the epoch chosen on the validation seeds, patience 5; an exit with status 3 is
+  accepted and logged, not discussed (r3_s0 drives with epoch 4).
+- F: from round 1 on, every model trains 30 epochs and keeps the last; F's rounds 2
+  to 5 are collected by F's models. Round 0 and round 1's data are shared: round 0 is
+  validated and not chosen, and its development set runs and round 1 were driven by
+  its models.
+
+Both use the same seeds in each round (1000 r to 1000 r + 16), so their rounds pair.
+The development set then has 30 checkpoints. The rule that chooses among them is fixed
+before the development set runs; the confirmation set is run once, on the one chosen.
+
+## Note (2026-12-21): both ways run, and the choice among their checkpoints
+
+Both ways reached round 5 by 20:56 on 12-21. On the way:
+
+- A's r4_s1 and r4_s2 crashed in training: on the Mac's GPU (MPS) the Huber loss of no
+  rows fails, and with 1,600,513 rows the epoch's last batch was one row, standing. Round
+  5's 64 episodes those two models should have driven failed with no model. `losses()`
+  now gives a batch of stands only a decision loss of 0, the same to the bit on any
+  other batch, so no model trained before changes. The two were trained again with it,
+  their 64 episodes collected again, and A's r5 trained on the whole round.
+- Exits with status 3 under A, accepted as fixed above: r3_s0 (epoch 4) and r4_s2
+  (epoch 2). A's r5 chose epoch 5 three times.
+- Two of A's round-4 episodes were not saved: Gazebo's clock never left 0 (S5 4014,
+  held-out S4 4016; ADR 0024, note of 2026-12-21). Not run again: A's round-4 training
+  had begun on the 100 saved when they were found, and with them its r4, round 5 and r5
+  would all have had to be done again, for one training episode in 101. A's round 4 has
+  these two fewer than F's.
+
+In the rounds' own driving (the same seeds for A and F in each round), the two ways
+were close: round 5 had 1 and 0 failures, a share in range of 0.90 and 0.91, correct
+stops 0.66 and 0.64. Both reversed more each round (F 4.4, 4.5, 5.9, 7.9 a minute; A
+4.3, 4.3, 5.8, 7.3), against 3.61 for the baseline and 0.17 for the teacher.
+
+The development set then has 30 checkpoints, rounds 1 to 5 of each way, three seeds
+each.
+
+- **A. All 30 by the rule above (the most relative metrics not worse than the baseline,
+  then the fewer reversals).** The rule as written; more candidates make the winner's
+  development numbers more optimistic, which the confirmation set is for.
+- **B. Only F's 15, A's for comparison.** F's rule had no change after the fact, but
+  that A is the less clean was seen in the night's trouble, and its models drove as
+  well as F's.
+- **C. Each way's best by the rule, then the two by it.** The same winner as A but for
+  ties.
+- **D. A shorter screen first (18 episodes each, the best 6 to the full set).** About
+  22 hours instead of 50, but a good checkpoint can fall to the screen's noise.
+
+**A.** It keeps both ways eligible, as running both was meant to, and the rule as it
+was; the confirmation set, run once on the one chosen, gives the number reported. Each
+way's best and its 15 checkpoints' spread are reported side by side: whether the
+epoch's choice matters to DAgger.
+
+## Note (2026-12-23): the development set, and the checkpoint chosen
+
+The 30 checkpoints each drove the development set (60 episodes) in lockstep with a
+perception delay of 0.1 s, compared in pairs with the baseline. Ten episodes had ended
+by the real-time timeout and been saved as failures (ADR 0024, note of 2026-12-23); run
+again, all ended normally, and the ranking did not change.
+
+The rule chooses **f30_r5_s2**, F's round 5, seed 2: 5 of the 9 relative metrics not
+worse than the baseline; f30_r5_s1 also has 5, with more steering reversals (5.17 a
+minute against 4.09). At the margins times 1.5 it is first again (6 of 9); at times 0.5
+every checkpoint has 1 or 2, and the order says nothing.
+
+Each way's checkpoints, the number of relative metrics not worse (three seeds a round):
+
+| Round | A (epoch chosen) | F (30 epochs, the last) |
+|---|---|---|
+| 1 | 1, 1, 1 | 2, 2, 2 |
+| 2 | 2, 2, 1 | 2, 2, 2 |
+| 3 | 1, 2, 4 | 4, 3, 4 |
+| 4 | 3, 4, 4 | 3, 2, 4 |
+| 5 | 4, 4, 3 | 4, 5, 5 |
+
+Both improve with the rounds, and failures fall from up to 8 in 60 episodes in round 1
+to 0 to 3 from round 2 on. F's best is one metric above A's, within what one metric's
+interval moves between seeds; that the epoch's choice matters to DAgger is not shown.
+
+No checkpoint passes. The correct stop rate and RMS jerk are worse than the baseline in
+all 30, people interventions in 29, steering reversals in 29. The chosen one: correct
+stops 19 of 21 evaluated against the baseline's 20 (the interval wide with 21 stops),
+people interventions 0.12 an episode against none, RMS jerk 0.65 against 0.41,
+reversals 4.09 a minute against 3.61; the teacher on the same seeds has 20 of 21,
+none, 0.22 and 0.17. The one checkpoint clearly better in reversals, A's r4_s2 (2.12 a
+minute), is the one trained 2 epochs, and it is worse in five other metrics.
+
+The confirmation set is run once on f30_r5_s2, with the baseline and the teacher on the
+same seeds, as decided: it gives the unbiased number of this phase. Since the
+development set already shows it worse in four metrics, it is expected to fail; then,
+by the rule above, development goes on and the next confirmation uses new seeds.
+
+## Note (2026-12-23): the confirmation set
+
+Run once on f30_r5_s2, with the baseline and the teacher, on the seeds listed above:
+80 episodes each. The "100 episodes" beside the list was an arithmetic slip; the list
+and its "about 40 of the leader's stops" (44 evaluated) are what was meant, and nothing
+was added once the results were seen. All episodes were saved and ended normally.
+
+The student fails the acceptance: 6 of the 9 relative metrics are worse than the
+baseline (5 at the margins times 1.5), none clearly better.
+
+| Metric | Baseline | Student | Teacher |
+|---|---|---|---|
+| In range | 0.90 | 0.86 | 0.94 |
+| Someone behind | 0.90 | 0.83 | 0.92 |
+| Correct stops (of 44) | 39 | 34 | 40 |
+| Blocking events an episode | 0 | 0.06 | 0.03 |
+| RMS jerk | 0.41 | 0.73 | 0.25 |
+| Steering reversals a minute | 4.1 | 10.1 | 0.20 |
+| Stuck events an episode | 0.09 | 0 | 0 |
+
+It is worse here than on the development set (4 worse there), as choosing 1 of 30 on
+the development set leads one to expect, and most in reversals: the median episode
+reverses as often as the baseline's (4.2 a minute), but 26 of the 80 episodes reverse
+more than 10 times a minute (up to 50), in every scenario, against 5 of 60 on the
+development set and none of the baseline's. Why is not yet known.
+
+By the rule above, development goes on, and the next confirmation uses new seeds.

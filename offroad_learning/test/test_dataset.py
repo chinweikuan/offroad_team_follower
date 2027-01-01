@@ -266,3 +266,17 @@ def test_another_config_changes_the_rows_and_the_size(tmp_path):
     data = load([tmp_path], FeatureConfig(frames=3, stride=3))
     assert data.vector.shape[1] == 4 + 3 * 17 + 31 * 2
     assert data.excluded['span'] == 6 and 60 not in data.row
+
+
+def test_ego_frames_are_moved_by_the_recorded_poses(tmp_path):
+    # The robot drives along x at 0.5 m/s; the leader is seen where the robot is, so in
+    # odom it is where the robot was: each frame 0.25 m farther behind (ADR 0028).
+    rows = np.arange(N)
+    write_episode(tmp_path, pose=(rows * 0.05, np.zeros(N), np.zeros(N)))
+    plain = load([tmp_path])
+    moved = load([tmp_path], FeatureConfig(ego_frames=True))
+    assert (moved.row == plain.row).all()
+    leader = moved.vector[:, 4:89].reshape(-1, 5, 17)[:, :, :2]
+    assert leader[:, :, 0] == pytest.approx(np.tile(-0.25 * np.arange(5), (len(moved), 1)))
+    assert (leader[:, :, 1] == 0).all()
+    assert (plain.vector[:, 4:89].reshape(-1, 5, 17)[:, :, :2] == 0).all()   # as seen

@@ -228,3 +228,96 @@ minute, both clearly better, and 1.0 s less blocking; against the teacher, RMS j
 +0.015 [+0.004, +0.028], judged worse (the 16 points: +0.017 [+0.005, +0.031]). This is
 the cost of following RPP's carrot (Consequences): a student on this interface does not
 drive smoother than this oracle. Data: `offroad_data/stage4/b16_*`.
+
+## Note (2026-12-24): the student reverses its steering in close following
+
+The confirmation set (0023, note of 2026-12-23) found the student reversing its steering
+10.1 times a minute against the baseline's 4.1. Two thirds of it comes from close
+following, the robot near its set point behind the leader with a route under 1 m: in the
+22 of the 80 episodes where the baseline spends over 30 % of its moving rows so, the
+student's median is 26.2 a minute (the baseline's 4.5); in the other 58, 3.0 (4.0). The
+development set has one such episode in 60, which is how it chose a checkpoint that
+fails there. Two causes were found and fixed in training; neither ends it (the note of
+2026-12-25).
+
+The route's loss let short routes be loose. Each output is standardized by its spread,
+and the far points' is large: a few centimetres at the end of a 0.5 m route cost almost
+nothing, though RPP steers to that end. In plain terms: an error at the end of a short
+route now costs more than the same error at the end of a long one, as it does to RPP.
+The floor L is the length below which a route counts no more: without it, a route of a
+few centimetres would outweigh everything else. `train.py --route-floor L` weights each
+route's loss by 1 / max(its length, L), over that weight's training mean. With L = 0.4
+m, on the teacher's states of the confirmation set (never trained on), the bearing error
+of the point RPP steers to on 0.5 to 0.8 m routes, mean over three seeds: 8.9 to 6.6
+degrees, its 90th percentile 20.5 to 13.7; longer routes the same or slightly better.
+The far end's position is the cost (8 m routes and over: 0.21 to 0.30-0.35 m), which RPP
+does not steer by.
+
+The network depended on the order of the member slots. The slots go by member id, and an
+episode draws the ids' places in the file at random, so the order means nothing; yet on
+the same states, only reordering the slots moved the error of S1 9011 between 3.9 and
+15.2 degrees (median), and putting 9014's member behind the robot in 9011's slot nearly
+doubled 9014's (6.2 to 11.2). Close following in training came from few teams: 9011's
+arrangement of slots, from one seed. In plain terms: in training, which of the three
+slots holds which member is drawn anew for every example, so the network cannot tell
+members apart by their slot and must use what each member does (where it is, whether it
+is seen). `train.py --shuffle-members` gives each example its slots in a random order,
+the same in every frame, with the inputs' statistics pooled over the orders. With the
+floor, three seeds: the error on 0.5 to 0.8 m routes 6.6 to 3.4 degrees (mean), its 90th
+percentile 13.7 to 6.9, no longer depending on the order (S1 9011: 1.7 to 5.4 over the
+three seeds and six orders); validation, against neither: route 0.19-0.21 to 0.16-0.18
+m, speed limit 0.041-0.047 to 0.028-0.030 m/s, stand recall 0.24-0.33 to 0.30-0.42.
+
+- A. Keep `--shuffle-members`: the order carries nothing, and every offline and
+  validation number improved.
+- A. Keep `--route-floor`: it helps where RPP steers at the cost of points it does not;
+  0 by default, so nothing trained before changes.
+
+The confirmation set has now been used to diagnose, so it is no longer unbiased; the
+next confirmation uses new seeds (0023). Data and the steps:
+`offroad_data/stage4/NOTES.md`, 12-24.
+
+## Note (2026-12-25): close following asks this interface for millimetres
+
+In closed loop on the 22 close-following episodes, with both fixes of the note of
+2026-12-24 (the route loss weighted for short routes, and the member slots shuffled) the
+student still reversed 18.0 times a minute (the floor alone 18.9, before both 26.2; the
+baseline 4.5).
+
+What it is not. The route changes from one decision to the next far more than the
+teacher's (its bearing 1.5 degrees a row against 0.03), but smoothing it (each point
+averaged with the last route at the same distance along it, weight 0.7) cut that by 40 %
+and left the reversals at 17.5. A first smoothing, by index, fell behind the leader (16
+m against 11) and so out of close following: its fewer reversals did not count. Not a
+frame mismatch from the perception delay: the observation, the label and the node use
+the same row's pose.
+
+What it is. RPP steered by each route on the teacher's own states, offline, with the
+teacher driving (no drift possible): by the teacher's route through the 15 points, 0.5
+reversals a minute; by the shuffled student's, 9.8. With a route shorter than the
+lookahead, RPP steers to its end, d m ahead; an error of e rad there turns the robot by
+about 2 v sin(e) / d. At 0.6 m/s and 0.5 m, 2.5 degrees, the student's median error,
+is 0.1 rad/s, the reversal's threshold; staying under 0.03 rad/s needs about 0.7
+degrees, 6 mm at the end of a 0.5 m route. The teacher's geometry is that precise; a
+network is not. This record's oracle passed the teacher's routes exactly, so it could
+not show the sensitivity.
+
+Tried, not kept:
+
+- Extending a short route along its last segment to 1.2 m, for the teacher and the
+  student alike: offline, the reversals halve (9.8 to 5.1) and the teacher's turn moves
+  by 0.01 rad/s. The last segment carries the student's error too. And RPP slows within
+  0.6 m of a route's end, which is how the teacher's short routes slow the robot; not
+  tried in closed loop.
+- A steering term in the loss, the curvature 2 y / d^2 at the teacher's carrot: by share
+  of the route, then by distance along it. Both times the network lengthened the short
+  routes (0.57 m to 1.4-2.5 m), steering to a farther point instead of a better one,
+  and the length is what slows the robot; the route and the stand class got worse.
+  Its code, and the smoothing's, are not committed (a copy in
+  `offroad_data/stage4/patches/`).
+
+Open: how the student steers in close following. The ways seen so far: the controller
+given a farther point with the slowing kept through the speed limit; an output for the
+steering itself in close following; or the same interface with more close-following
+data and a development set that has it. Each changes this record or 0023; to be
+decided before more DAgger.

@@ -288,3 +288,47 @@ step, the teacher without delay. Episodes may run side by side.
   point clouds reliably; the recorder saves every terrain map's stamp and arrival
   (`terrain_map_stamps`, `terrain_map_received`); worlds are written once per set of
   parameters, so episodes started together do not overwrite each other's.
+
+## Note (2026-12-21): known issue, an episode stuck at its first step
+
+Three times in about 1300 lockstep episodes, the coordinator waited for the clock at
+0.05 s until the episode's 1200 s timeout, and the episode was not saved: the BC batch's
+S4 9 (run again, it did not recur) and round 4 of ADR 0023's DAgger, S5 4014 and S4
+4016. Its log matches a good episode's up to there: Gazebo's clock arrived, the robot
+was seen, the first step was asked for and the request answered; then the clock at
+0.05 s and that step's odometry did not both arrive. The policy had not yet been
+asked anything. Which of the two was missing was not logged, nor the request's answer.
+
+The wait's warning now gives the clock, the odometry and the answer of the last step
+request, which changes no step: two recorded episodes run again with it were the same
+to the bit (a development episode, and a collection episode with the teacher's shadow).
+A fix comes once a stuck episode shows which was missing; it must leave every other
+episode the same to the bit, checked by running recorded ones again, so that what was
+run before stays comparable. Until then an episode not saved is run once more when it
+is only evaluated; in collection, a rerun would change the data the next rounds were
+trained on.
+
+## Note (2026-12-23): known issue, episodes saved after the timeout
+
+In the development set of ADR 0023's 30 checkpoints (1800 episodes), 10 episodes ended
+by the 1200 s real-time timeout and were saved, as failures: the rerun of evaluation
+episodes looked only for those not saved. Two ways:
+
+- In one run of 10 seeds, the first episode's robot spawn (`create`) died, and the
+  coordinator waited for Gazebo's clock until the timeout, not saved. In each of the
+  9 after it, the episode monitor logged its end at 245 s of simulated time, but
+  `run_episodes` never received it, and the episode went on to the timeout (622 s
+  simulated). `run_episodes` keeps one ROS node for all its episodes, with a new
+  subscription each; why it stopped receiving after the first was stopped is not
+  known.
+- In one episode, the coordinator waited for the drive's acknowledgement of step 194
+  (9.7 s) until the timeout; this wait's warning does not yet give the detail that the
+  clock's does.
+
+Run again, all 10 ended normally. Earlier, the Mac's sleep on 12-18 had also left 6
+behavior-cloning episodes saved after the timeout, partial; they were replaced then.
+
+Until fixed, an evaluated episode is run once more when it is not saved or ended by the
+timeout, and a batch is checked for both before its numbers are used; a run is done
+with the Mac awake. The fix, with the first step's, must leave every other episode the
+same to the bit.

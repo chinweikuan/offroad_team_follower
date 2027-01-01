@@ -46,3 +46,7 @@ documents (`docs/verification/`) answer a different question: whether something 
 | 0023 | [The student plans: imitation at the rule program's output](0023-student-plans.md) | Output superseded by 0025 |
 | 0024 | [Lockstep simulation: a fixed perception delay instead of a fast clock](0024-lockstep-simulation.md) | Accepted |
 | 0025 | [The student outputs its route as points](0025-student-route-points.md) | Accepted |
+| 0026 | [Short routes extended before the controller, for every method](0026-short-routes-extended.md) | Rejected |
+| 0027 | [A DAgger round aimed at close following](0027-close-following-round.md) | Accepted; its check failed |
+| 0028 | [The student's past frames in the present robot frame](0028-frames-in-present-robot-frame.md) | Accepted; its check failed |
+| 0029 | [The stand class on the moved frames alone](0029-stand-class-on-the-frames.md) | Accepted; its check failed |
